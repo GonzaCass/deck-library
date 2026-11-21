@@ -24,6 +24,12 @@ def validate(path,spec):
     if spec.get('kind')=='xbox360-dante':
         from .dante import validate as check
         return check(path)
+    if spec.get('kind')=='nup':
+        from . import nup
+        if path.is_file() and path.suffix.lower()=='.nup' and nup.sniff(path):return path
+        from .switch_extract import extracted_folder
+        try:return extracted_folder(path)
+        except (OSError,ValueError):raise ValueError('Elegir el archivo .nup del juego o la carpeta con exefs y romfs.')
     if spec.get('kind')=='switch-dump':
         from .switch_extract import extracted_folder
         return extracted_folder(path)

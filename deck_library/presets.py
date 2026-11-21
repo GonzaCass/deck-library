@@ -23,10 +23,12 @@ REGISTRY={
   'Display':{'MaxFPS':(0.0,300.0),'VSync':bool,'IntegerScaling':bool,'LinearFiltering':bool,'ShowFPS':bool},
   'CPU':{'OverclockEnable':bool,'OverclockNumerator':(1,500),'OverclockDenominator':(1,100)},
   'CDROM':{'ReadSpeedup':(1,10),'LoadImageToRAM':bool,'LoadImagePatches':bool}},
+ 'longshot':{'options':{'quality_preset':(0,6),'output_res':('1280x800','1280x720','1152x720','1920x1080'),'handheld_profile':(0,2),'dlss':(0,3),'resolution':(0,8),'sharpness':(0,100),'upscaling':(0,2),'frame_generation':(0,2),'anisotropic_filtering':(0,4),'shadow_resolution':(0,3)}},
  'prism':{'General':{'OverrideMemory':bool,'MinMemAlloc':(512,8192),'MaxMemAlloc':(1024,8192),'OverrideWindow':bool,'MinecraftWinWidth':(640,2560),'MinecraftWinHeight':(360,1600),'LaunchMaximized':bool}}
 }
 
 def adapter_for(entry):
+    if entry.metadata.get('port_repository','').lower()=='web/longshot':return 'longshot'
     if entry.metadata.get('adapter')=='project2099' and entry.metadata.get('engine')=='reeot':return 'instructions'
     if entry.metadata.get('port_repository','').lower()=='jorjbarbosa/naruto-rise-recomp':return 'narutorise'
     return entry.metadata.get('adapter') or {'Switch':'eden','WiiCompiled':'wiicompiled','Minecraft':'prism','Wii':'dolphin','GameCube':'dolphin','PlayStation':'duckstation','PlayStation 2':'pcsx2','Nintendo 3DS':'azahar','Game Boy Advance':'mgba','Game Boy':'mgba','Game Boy Color':'mgba','PSP':'ppsspp'}.get(entry.platform,'instructions')
@@ -51,9 +53,11 @@ PROCESSES={'pcsx2':('pcsx2-qt','pcsx2'),'azahar':('azahar','citra-qt'),'mgba':('
 
 def busy(adapter):return any(emulator_busy(name) for name in PROCESSES.get(adapter,('unknown',)))
 
+PROCESSES['longshot']=('longshot',)
 PROCESSES['narutorise']=tuple({name for full in ('narutorise.exe','narutorise_launcher.exe') for name in (full,full[:15])})
 
 def current_version(entry):
+    if adapter_for(entry)=='longshot':return entry.metadata.get('port_tag','').removeprefix('v')
     if adapter_for(entry)=='narutorise':
         try:
             value=target_for(entry).with_name('narutorise.version').read_text().strip().removeprefix('v')
@@ -66,6 +70,7 @@ def public_game_id(entry):
     from .shattered import matches as shattered_matches
     if shattered_matches(entry):return 'spiderman-shattered-dimensions'
     if adapter_for(entry)=='narutorise':return '555307E5'
+    if adapter_for(entry)=='longshot':return '0400486024DEC000'
     if entry.platform=='Switch':return switch_id(entry)
     if adapter_for(entry)=='prism':return 'minecraft-java'
     if entry.game_id:return entry.game_id
@@ -247,6 +252,12 @@ def target_for(entry,config_dir=None):
         path=entry.metadata.get('config')
         if not path:raise ValueError('Indicar la instalación de WiiCompiled en Instalaciones y rutas.')
         return pathlib.Path(path)
+    if adapter=='longshot':
+        command=list(entry.command)
+        if '--play' not in command or command.index('--play')+1>=len(command):raise ValueError('No se identificó la carpeta del juego compilado de Longshot.')
+        game=pathlib.Path(command[command.index('--play')+1])
+        if not game.is_dir():raise ValueError('La carpeta del juego de Longshot no existe: compilar el juego primero.')
+        return game/'longshot_options.ini'
     if adapter=='prism':return pathlib.Path(entry.source)
     if adapter=='dolphin':
         tid=public_game_id(entry)
@@ -307,11 +318,19 @@ def patch_ini(text,updates,spaced=False):
             out+=['','['+name+']'];flush(name)
     return '\n'.join(out).strip('\n')+'\n'
 
+def flat_ini(text):
+    """Longshot's options file has no sections: read it as one named options."""
+    return '[options]\n'+text
+
+def patch_flat_ini(text,updates):
+    """patch_ini for a file with no sections: only the given keys change; comments, order and other keys stay."""
+    return '\n'.join(patch_ini(flat_ini(text),{'options':updates}).splitlines()[1:])+'\n'
+
 def preview(entry,value,config_dir=None):
     if not compatible(entry,value):raise ValueError('El perfil no corresponde a este juego o programa.')
     if not automatic(value):raise ValueError('Este perfil es una guía de aplicación manual; sus instrucciones no se ejecutan.')
     path=target_for(entry,config_dir);old=path.read_text() if path.exists() else '';adapter=adapter_for(entry)
-    previous=tomllib.loads(old) if adapter in ('wiicompiled','project2099','narutorise') else ini_parser(old);changes=[]
+    previous=tomllib.loads(old) if adapter in ('wiicompiled','project2099','narutorise') else ini_parser(flat_ini(old) if adapter=='longshot' else old);changes=[]
     for section,items in value['settings'].items():
         current=(previous if adapter in ('project2099','narutorise') else previous.get(section,{})) if isinstance(previous,dict) else previous[section] if previous.has_section(section) else {}
         for key,new in items.items():changes.append((section+'.'+key,current.get(key,'predeterminado'),new))
@@ -326,6 +345,7 @@ def apply(entry,value,store=None,config_dir=None):
     (backup/'original').write_text(old)
     if adapter in ('project2099','narutorise'):new=patch_root_toml(old,value['settings']['runtime'])
     elif adapter=='wiicompiled':new=patch_toml(old,value['settings'])
+    elif adapter=='longshot':new=patch_flat_ini(old,value['settings']['options'])
     else:
         updates={}
         for section,items in value['settings'].items():
@@ -436,7 +456,7 @@ def current_values(entry,config_dir=None):
     content=path.read_text() if path and path.exists() else ''
     if adapter in ('wiicompiled','project2099','narutorise'):
         parsed=tomllib.loads(content);local={'runtime':parsed} if adapter in ('project2099','narutorise') else parsed
-    else:local={s:dict(v) for s,v in ini_parser(content).items() if s!='DEFAULT'}
+    else:local={s:dict(v) for s,v in ini_parser(flat_ini(content) if adapter=='longshot' else content).items() if s!='DEFAULT'}
     result={}
     for section,options in REGISTRY[adapter].items():
         group=local.get(section,{})

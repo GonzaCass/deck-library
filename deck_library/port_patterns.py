@@ -29,6 +29,7 @@ CODENAME_REPOS = {
     '999sian/melee-pc': ('Super Smash Bros. Melee', 'GameCube'),
     'jrickey/battleship': ('Super Smash Bros.', 'Nintendo 64'),
     'web/openpete': ('Spyro the Dragon', 'PlayStation'),
+    'web/longshot': ('The Legend of Zelda: Ocarina of Time', 'Switch 2'),
     'web/ctr-turbocharged': ('Crash Team Racing', 'PlayStation'),
     'ctr-tools/ctr-native': ('Crash Team Racing', 'PlayStation'),
     'genrythefox0/project-2099': ('Spider-Man: Edge of Time', 'Xbox 360'),

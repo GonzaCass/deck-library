@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "longshot-deck-rendimiento",
+  "name": "Ocarina of Time (Longshot) — Rendimiento",
+  "game": {
+    "id": "0400486024DEC000",
+    "name": "The Legend of Zelda: Ocarina of Time (Switch 2)",
+    "platform": "Switch 2"
+  },
+  "adapter": {
+    "id": "longshot",
+    "versions": [
+      "3.0.0",
+      "nightly-695-96caf2f2"
+    ]
+  },
+  "hardware": [
+    "steam-deck-oled"
+  ],
+  "objective": "Más FPS bajando la resolución interna y los filtros",
+  "author": "Deck Library",
+  "license": "MIT",
+  "tested": {
+    "status": "boot-tested",
+    "date": "2026-11-21",
+    "notes": "Medido en la Deck OLED, modo Escritorio, con la nightly-695: entre 27 y 29 FPS en Kokiri Forest. Arrancó y se jugó con el perfil activo; falta confirmarlo jugando en modo Juego."
+  },
+  "settings": {
+    "options": {
+      "quality_preset": 0,
+      "output_res": "1280x800",
+      "handheld_profile": 1,
+      "dlss": 0,
+      "resolution": 4,
+      "sharpness": 30,
+      "upscaling": 2,
+      "frame_generation": 0,
+      "anisotropic_filtering": 0,
+      "shadow_resolution": 1
+    }
+  },
+  "notes": "Resolución interna 50% (768x432) reescalada con Lanczos y nitidez 30%, sin anisotrópico y con las sombras del juego en su valor más bajo. Sin FSR ni generación de cuadros: en la Deck el FSR 3.1 rindió igual o peor que el reescalador propio del juego y la generación de cuadros dejaba el cuerpo de Link deformado al moverse. El juego fija solo el reloj de la GPU. Los FPS son observaciones aproximadas en Kokiri Forest, sin tocar el mando; las escenas más pesadas, como Hyrule Field, no se midieron.",
+  "sources": [
+    "https://git.magicbean.dev/MagicBeanDev/Longshot",
+    "https://longshot.magicbean.dev"
+  ]
+}

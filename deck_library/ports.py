@@ -33,7 +33,8 @@ def folder_for(record,home=None,root=None):
     return locate(record,home,root)
 
 SETUP_KIT='Kit de instalación: requiere el disco y la BIOS propios y compila el juego en el primer inicio. En la Deck corre dentro del SDK de KDE de Flatpak, que la app instala una vez (sin root).'
-WEB_HOSTS=('dl.openpete.com','ctr.cmzi.uk','codeload.github.com')
+WEB_HOSTS=('dl.openpete.com','ctr.cmzi.uk','codeload.github.com','git.magicbean.dev')
+LONGSHOT_API='https://git.magicbean.dev/api/v1/repos/MagicBeanDev/Longshot'
 ZELDA3_COMMIT='45a149d8b4bb8098f53d1009f76e76e7d8b79bbf'
 COMMON_KEY_COMMENT='wii u common key'
 BUILTIN=[
@@ -56,6 +57,9 @@ BUILTIN+=[
  {'name':'The Legend of Zelda: The Wind Waker HD','repository':'ZeldaWWHDRecomp/ZeldaWWHDRecomp','folderName':'WindWakerHD','category':'Wii U','setup':'wwhd','cover_title':'Legend of Zelda, The - The Wind Waker HD',
   'wiiu':{'title':'wind waker hd','exts':['.wux','.wud','.wua'],'name':'Wind Waker HD (disco de Wii U)'},
   'note':'Port nativo por recompilación. Necesita el disco de Wii U (.wux/.wud/.wua) y, para .wux/.wud, la clave del disco y la clave común, que se leen de keys.txt de EmuDeck y solo se usan en archivos temporales. La versión USA incluye español.'},
+ {'name':'The Legend of Zelda: Ocarina of Time (Longshot, Switch 2)','repository':'web/longshot','folderName':'Longshot','category':'Nintendo Switch 2','setup':'longshot','web':{'kind':'longshot'},'cover_title':'Legend of Zelda, The - Ocarina of Time',
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación nativa de la versión de Switch 2, publicada en git.magicbean.dev (se verifica el SHA-256 de la publicación estable). Necesita el .nup o los archivos extraídos de la copia propia del juego; el constructor la convierte en la Deck y tarda más de una hora.'},
 ]
 
 PLATFORMS={'playstation 3':'PlayStation 3','ps3':'PlayStation 3','playstation 2':'PlayStation 2','ps2':'PlayStation 2','playstation portable':'PSP','psp':'PSP','playstation':'PlayStation','ps1':'PlayStation','psx':'PlayStation','switch':'Switch','gamecube':'GameCube','gcn':'GameCube','wii u':'Wii U','wiiu':'Wii U','wii':'Wii','nintendo 64':'Nintendo 64','n64':'Nintendo 64','game boy advance':'Game Boy Advance','gba':'Game Boy Advance','super nintendo':'Super Nintendo','snes':'Super Nintendo','nintendo ds':'Nintendo DS','nds':'Nintendo DS','nintendo':'Nintendo','xbox 360':'Xbox 360','x360':'Xbox 360','og xbox':'Xbox','xbox':'Xbox','rexglue':'Xbox 360'}
@@ -175,7 +179,9 @@ def requirements(item,games,home=None):
     if item.get('repository','').casefold()=='revivedx/savagewindrecomp':
         from .switch_port import prepared,data_root
         if prepared(item,home):return [(True,'Juego compilado encontrado: '+str(data_root(item,home))) ]
-    if item.get('original_data'):
+    built=folder_for(item,home)/'game/longshot_options.ini' if item.get('setup')=='longshot' else None
+    if built and built.is_file():lines.append((True,'Juego de Longshot ya compilado en '+str(built.parent)))
+    elif item.get('original_data'):
         from .original_data import validate,find_source
         try:
             if item['original_data'].get('kind')=='xbox360-dante':
@@ -184,7 +190,7 @@ def requirements(item,games,home=None):
             else:original=validate(find_source(item,games,home),item['original_data'])
             lines.append((True,('Juego identificado · Title ID '+item['original_data']['title_id']+' · ') + str(original) if item['original_data'].get('extract_iso') and pathlib.Path(original).is_file() else 'Archivos originales: '+str(original)))
         except (ValueError,OSError):
-            message='Archivos originales pendientes: elegir la carpeta con exefs y romfs o convertir un XCI/NSP.' if item['original_data'].get('kind')=='switch-dump' else 'Archivos originales de Dante’s Inferno pendientes: elegir una ISO de Xbox 360 o una carpeta extraída con default.xex.' if item['original_data'].get('kind')=='xbox360-dante' else 'Archivos originales de Xbox pendientes: elegir la carpeta extraída'+(' o ISO/XISO.' if item['original_data'].get('iso') else '.')
+            message='Archivos originales pendientes: elegir el .nup del juego o la carpeta con exefs y romfs.' if item['original_data'].get('kind')=='nup' else 'Archivos originales pendientes: elegir la carpeta con exefs y romfs o convertir un XCI/NSP.' if item['original_data'].get('kind')=='switch-dump' else 'Archivos originales de Dante’s Inferno pendientes: elegir una ISO de Xbox 360 o una carpeta extraída con default.xex.' if item['original_data'].get('kind')=='xbox360-dante' else 'Archivos originales de Xbox pendientes: elegir la carpeta extraída'+(' o ISO/XISO.' if item['original_data'].get('iso') else '.')
             if item['original_data'].get('kind')=='xbox360':message='Archivos originales de Xbox 360 pendientes: elegir la ISO.' if item['original_data'].get('iso_only') else 'Archivos originales de Xbox 360 pendientes: elegir la ISO o una carpeta extraída con default.xex.' if item['original_data'].get('extract_iso') else 'Archivos originales de Xbox 360 pendientes: elegir la carpeta extraída con default.xex de la revisión admitida.'
             lines.append((False,message))
     if item.get('bios'):
@@ -225,7 +231,7 @@ def clean(item,category='',source=''):
     if not isinstance(folder,str) or not FOLDER.fullmatch(folder):folder=re.sub(r'[^A-Za-z0-9._-]','',repo.split('/')[1]) or 'port'
     name=item.get('name');icon=item.get('appIconUrl') or item.get('icon');category=str(item.get('category') or item.get('list') or category)[:80];note=item.get('note')
     ai=item.get('ai') is True or bool(re.match(r'AI\b',category));category=re.sub(r'^AI\s*-?\s*','',category) if ai else category
-    result={'name':name if isinstance(name,str) and 0<len(name)<=120 else repo,'repository':repo,'folder':folder,'icon':icon if isinstance(icon,str) and icon.startswith('https://') else '','list':category,'source':source,'ai':ai,'note':note[:400] if isinstance(note,str) else '','kit':item.get('kit') is True,'setup':item.get('setup') if item.get('setup') in ('kit','openpete','ctr','ctr_native','rom','zelda3','wwhd','project2099','original_data','b2recomp','dante','switch_launcher') else '','rom':item.get('rom') if isinstance(item.get('rom'),dict) else None,'wiiu':item.get('wiiu') if isinstance(item.get('wiiu'),dict) else None,'exe':next((v for v in (item.get('executable'),item.get('exe')) if isinstance(v,str) and v),''),'web':item.get('web') if isinstance(item.get('web'),dict) and item['web'].get('kind') in ('openpete','ctr','zelda3') else None,'cover_title':str(item.get('cover_title') or '')[:120],'bios':item.get('bios') if isinstance(item.get('bios'),dict) else None,'disc':item.get('disc') if isinstance(item.get('disc'),dict) else None}
+    result={'name':name if isinstance(name,str) and 0<len(name)<=120 else repo,'repository':repo,'folder':folder,'icon':icon if isinstance(icon,str) and icon.startswith('https://') else '','list':category,'source':source,'ai':ai,'note':note[:400] if isinstance(note,str) else '','kit':item.get('kit') is True,'setup':item.get('setup') if item.get('setup') in ('kit','openpete','ctr','ctr_native','rom','zelda3','wwhd','project2099','original_data','b2recomp','dante','switch_launcher','longshot') else '','rom':item.get('rom') if isinstance(item.get('rom'),dict) else None,'wiiu':item.get('wiiu') if isinstance(item.get('wiiu'),dict) else None,'exe':next((v for v in (item.get('executable'),item.get('exe')) if isinstance(v,str) and v),''),'web':item.get('web') if isinstance(item.get('web'),dict) and item['web'].get('kind') in ('openpete','ctr','zelda3','longshot') else None,'cover_title':str(item.get('cover_title') or '')[:120],'bios':item.get('bios') if isinstance(item.get('bios'),dict) else None,'disc':item.get('disc') if isinstance(item.get('disc'),dict) else None}
     for field in ('preparation','source_note','asset_prefix','windows_exe','package_role','original_data','preserve','multi_appimage','runtime_status'):
         if field in RECIPES.get(repo.lower(),{}):result[field]=RECIPES[repo.lower()][field]
     for key in ('added_at','release_at','first_seen'):
@@ -409,6 +415,19 @@ def resolve_web(web,page=None):
         build=next((b for b in data.get('builds',[]) if b.get('key')=='appimage' and b.get('platform')=='linux'),None)
         if not build or not str(build.get('downloadUrl','')).startswith('/api/download/'):raise ValueError('No hay un AppImage de Linux en la lista de builds.')
         return {'tag':str(build.get('commit','')),'name':build['name'],'url':home.rstrip('/')+build['downloadUrl'],'sha256':'','size':int(build.get('size') or 0),'page':home}
+    if kind=='longshot':
+        rows=json.loads(fetch(LONGSHOT_API+'/releases?limit=20',limit=2*1024*1024))
+        release=next((r for r in rows if isinstance(r,dict) and not r.get('draft') and not r.get('prerelease') and re.fullmatch(r'v\d+\.\d+\.\d+',str(r.get('tag_name','')))),None)
+        if not release:raise ValueError('Longshot no tiene una versión estable publicada.')
+        assets={a.get('name'):a for a in release.get('assets',[]) if isinstance(a,dict)}
+        name='Longshot-'+release['tag_name']+'-x86_64.AppImage';image=assets.get(name)
+        if not image or not str(image.get('browser_download_url','')).startswith('https://git.magicbean.dev/'):raise ValueError('La versión estable de Longshot no incluye el AppImage de Linux.')
+        digest=''
+        if 'SHA256SUMS' in assets:
+            sums=fetch(assets['SHA256SUMS']['browser_download_url'],limit=64*1024).decode('utf-8','replace')
+            found=re.search(r'^([0-9a-f]{64})\s+\*?'+re.escape(name)+r'\s*$',sums,re.M);digest=found[1] if found else ''
+        if not digest:raise ValueError('La publicación de Longshot no trae el SHA-256 del AppImage; no se instaló.')
+        return {'tag':release['tag_name'],'name':name,'url':image['browser_download_url'],'sha256':digest,'size':int(image.get('size') or 0),'page':release.get('html_url') or 'https://git.magicbean.dev/MagicBeanDev/Longshot/releases'}
     if kind=='zelda3':
         return {'tag':ZELDA3_COMMIT[:7],'name':'zelda3-'+ZELDA3_COMMIT[:7]+'.tar.gz','url':'https://codeload.github.com/snesrev/zelda3/tar.gz/'+ZELDA3_COMMIT,'sha256':'','size':0,'page':'https://github.com/snesrev/zelda3'}
     raise ValueError('Fuente web desconocida.')
@@ -1291,6 +1310,18 @@ def maintain(store=None,home=None):
                 if (folder/'.deck-library-port.json').is_file():atomic_json(folder/'.deck-library-port.json',record)
     return list(dict.fromkeys(changed))
 
+LONGSHOT_ENV=('RX_VK_MESH_NOCULL=2c56dc1006942f74','HOS_HANDHELD=1','RX_VK_VRAM_MB=1200','RX_VK_TEX_MAX_MB=128','RX_VK_TEX_MAX_DIM=1024','RX_VK_MIRROR_MB=256','RX_VK_WAIT_GPU=1')
+
+def ensure_longshot_env(game):
+    """The Deck's switches in the game's longshot_env.txt: without the first one the GPU hangs in Kokiri Forest. A file that already
+    exists keeps every line it has (an update never overwrites the person's own switches) and only gets the culling fix when it lacks it."""
+    path=pathlib.Path(game)/'longshot_env.txt'
+    try:text=path.read_text(encoding='utf-8')
+    except FileNotFoundError:text=None
+    if text is None:path.write_text('\n'.join(LONGSHOT_ENV)+'\n',encoding='utf-8');return 'created'
+    if re.search(r'^\s*RX_VK_MESH_NOCULL\s*=',text,re.M):return 'kept'
+    path.write_text(text.rstrip('\n')+('\n' if text.strip() else '')+LONGSHOT_ENV[0]+'\n',encoding='utf-8');return 'fixed'
+
 def configure(repository,store=None,games=(),progress=print,home=None,run=None,cancel=None):
     """Prepare an installed port with what the Deck already has: the disc from the library and, for kits, the BIOS found by hash.
 
@@ -1330,6 +1361,28 @@ def configure(repository,store=None,games=(),progress=print,home=None,run=None,c
         source=find_source(record,games,home)
         prepare(folder,source,record['original_data'],store,progress,given_run,cancel)
         record.update(configured=True,configured_with=pathlib.Path(source).name,args=arguments())
+        saved=records(store);saved[repository]=record;atomic_json(store.root/'ports.json',saved);atomic_json(folder/'.deck-library-port.json',record);return record
+    if kind=='longshot':
+        from .original_data import validate,find_source
+        game=folder/'game';app=folder/str(record.get('executable') or '')
+        if not app.is_file() or app.is_symlink() or not app.resolve().is_relative_to(folder.resolve()):raise ValueError('El paquete no contiene el constructor de Longshot.')
+        app.chmod(app.stat().st_mode|0o111);jobs=str(min(4,os.cpu_count() or 2));state={'last':-1}
+        def relay(line):
+            found=re.match(r'@@progress ([0-9.]+)',line)
+            if found:
+                percent=int(float(found[1])*100)
+                if percent!=state['last']:state['last']=percent;progress('Compilando Longshot: '+str(percent)+' %. Con la Deck, más de una hora.')
+        if (game/'longshot_options.ini').is_file():
+            command=[str(app),'--cli','--update',str(game),'--no-prepare-shaders'];source=game;progress('Actualizando el juego ya compilado con el constructor nuevo.')
+        else:
+            source=validate(find_source(record,games,home),record['original_data'])
+            command=[str(app),'--cli','--game',str(source),'--out',str(game),'--jobs',jobs,'--no-prepare-shaders']
+        check_cancel(cancel)
+        run(command,cwd=str(folder),progress=relay,sandbox=False,**({'until':cancel.is_set} if cancel is not None else {}))
+        check_cancel(cancel)
+        if not (game/'longshot_options.ini').is_file():raise ValueError('El constructor terminó sin generar el juego. Revisar su registro.')
+        ensure_longshot_env(game)
+        record.update(configured=True,configured_with=source.name,args=['--play',str(game)])
         saved=records(store);saved[repository]=record;atomic_json(store.root/'ports.json',saved);atomic_json(folder/'.deck-library-port.json',record);return record
     if kind=='b2recomp':
         from .original_data import validate
