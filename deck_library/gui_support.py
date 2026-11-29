@@ -212,6 +212,7 @@ class SupportMixin:
                 card.pack_start(text('Respuesta al usuario','title'),False,False,0);card.pack_start(scroll,False,False,0);actions=Gtk.Box(spacing=8);card.pack_start(actions,False,False,0)
                 actions.pack_start(ActionButton('Enviar respuesta','upload',lambda _,r=row,v=response:change(r,r['state'],contents(v)),'violet'),False,False,0)
                 if row.get('report_id'):actions.pack_start(ActionButton('Ver diagnóstico','file',lambda _,r=row:self.request_diagnostic_page(r),'steam'),False,False,0)
+                actions.pack_start(ActionButton('Borrar','undo',lambda _,r=row:remove(r),'danger'),False,False,0)
                 for key,(caption,_) in STATES.items():
                     if key!=row['state']:actions.pack_start(ActionButton(caption,'check',lambda _,r=row,k=key,v=response:change(r,k,contents(v)),{'new':'cyan','investigating':'steam','fixed':'violet-outline','declined':'amber'}[key]),False,False,0)
                 card.reorder_child(actions,2)
@@ -223,6 +224,22 @@ class SupportMixin:
             def work():
                 try:GLib.idle_add(paint,self.community_client().request('/v1/admin/requests').get('requests',[]),None)
                 except Exception as error:GLib.idle_add(paint,[],error)
+            threading.Thread(target=work,daemon=True).start()
+        def remove(row):
+            if state['busy']:return
+            question='Se borra del servidor la solicitud '+row['id']+' («'+row['title']+'»), con sus respuestas'+(' y el reporte de problema del que salió' if row.get('report_id') else '')+'. No se puede deshacer.'
+            if not self.confirm('Borrar solicitud',question,'Borrar',danger=True):return
+            state['busy']=True;status.set_text('Borrando…')
+            def work():
+                try:
+                    self.community_client().request('/v1/admin/requests/'+row['id']+'/delete',{'confirm':row['id']})
+                    def gone():
+                        if not state['alive']:return False
+                        state['rows']=None;state['busy']=False;self.toast('Solicitud borrada');load();return False
+                    GLib.idle_add(gone)
+                except Exception as error:
+                    message='El servidor todavía no permite borrar solicitudes: actualizar el servicio comunitario.' if 'Ruta no disponible' in str(error) else str(error)
+                    GLib.idle_add(paint,[],message)
             threading.Thread(target=work,daemon=True).start()
         def change(row,new_state,note):
             if state['busy']:return

@@ -86,9 +86,12 @@ Por consola:
 ```sh
 docker compose --env-file community/.env -f community/compose.yaml exec api python -m community.server requests --state new
 docker compose --env-file community/.env -f community/compose.yaml exec api python -m community.server request ID --state investigating --note "Probando"
+docker compose --env-file community/.env -f community/compose.yaml exec api python -m community.server delete-request ID
 ```
 
-API: `POST /v1/requests` (sin cuenta, 5 por hora y cliente), `GET /v1/me/requests`, `GET /v1/admin/requests?state=new` y `POST /v1/admin/requests/ID` (solo administradores). `GET /v1/me` incluye `admin: true|false`. Las solicitudes entran en el respaldo (`backup`) como el resto de la base.
+**Borrar.** En la **Bandeja de entrada** de la app, cada solicitud tiene **Borrar**, que pide confirmación. Se borra para siempre del servidor, con sus respuestas y, si salió de un reporte de problema, también ese reporte, para que no se vuelva a importar al reiniciar. Solo pueden hacerlo las cuentas de `COMMUNITY_ADMINS`, y el pedido debe repetir el número de la solicitud (`confirm`). Un servidor anterior a esta versión no tiene la ruta: la app avisa que hay que actualizarlo.
+
+API: `POST /v1/requests` (sin cuenta, 5 por hora y cliente), `GET /v1/me/requests`, `GET /v1/admin/requests?state=new` `POST /v1/admin/requests/ID` y `POST /v1/admin/requests/ID/delete` con `{"confirm": "ID"}` (solo administradores). `GET /health` informa `request_delete: true` cuando el servidor admite el borrado. `GET /v1/me` incluye `admin: true|false`. Las solicitudes entran en el respaldo (`backup`) como el resto de la base.
 
 ## Qué puede y qué no puede cambiar cada persona
 

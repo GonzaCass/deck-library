@@ -81,6 +81,18 @@ def read(api,identifier,body,token):
     if not changed:raise FileNotFoundError('No se encontró la solicitud.')
     return {'ok':True}
 
+def delete(api,identifier,body):
+    """Remove a request for good: its replies too, and the problem report it came from, so the startup import does not bring it back.
+    The caller repeats the request's number in `confirm`, so a stale or mistyped call cannot remove another one."""
+    if str(body.get('confirm',''))!=identifier:raise ValueError('Confirmar el número de la solicitud para borrarla.')
+    with api.db() as db:
+        row=db.execute('SELECT report_id FROM game_requests WHERE id=?',(identifier,)).fetchone()
+        if not row:raise FileNotFoundError('No se encontró la solicitud.')
+        db.execute('DELETE FROM request_replies WHERE request=?',(identifier,))
+        db.execute('DELETE FROM game_requests WHERE id=?',(identifier,))
+        if row['report_id']:db.execute('DELETE FROM bug_reports WHERE id=?',(row['report_id'],))
+    return {'ok':True,'deleted':identifier}
+
 def reply(api,identifier,body):
     with api.db() as db:
         row=db.execute('SELECT * FROM game_requests WHERE id=?',(identifier,)).fetchone()

@@ -105,7 +105,7 @@ class API:
         if method=='GET' and path=='/health':
             from deck_library import __version__
             from deck_library.presets import REGISTRY
-            return {'ok':True,'schema_version':1,'version':__version__,'profile_adapters':list(REGISTRY),'profile_instructions':True,'login_available':bool(self.client_id or self.oidc),'review_required':self.review_required,'bug_reports':True,'game_requests':True,'request_replies':True,'report_tracking':True}
+            return {'ok':True,'schema_version':1,'version':__version__,'profile_adapters':list(REGISTRY),'profile_instructions':True,'login_available':bool(self.client_id or self.oidc),'review_required':self.review_required,'bug_reports':True,'request_delete':True,'game_requests':True,'request_replies':True,'report_tracking':True}
         if method=='POST' and path=='/v1/bug-reports':
             from deck_library.bug_report import validate_report,sanitize
             self.rate('report:'+remote,5,3600);report=validate_report(sanitize(body))
@@ -138,6 +138,10 @@ class API:
             if method=='GET' and diagnostic_match:
                 from .requests import diagnostic
                 return diagnostic(self,diagnostic_match[1])
+            delete_match=re.fullmatch(r'/v1/admin/requests/([0-9a-f]{8})/delete',path)
+            if method=='POST' and delete_match:
+                from .requests import delete
+                return delete(self,delete_match[1],body)
             match=re.fullmatch(r'/v1/admin/requests/([0-9a-f]{8})',path)
             if method=='POST' and match:
                 from .requests import reply
@@ -274,7 +278,7 @@ def pinned_admins(value,db,now=None):
 
 if __name__=='__main__':
     import argparse
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['pending','approve','reject','backup','requests','request','accounts','admin-ids']);parser.add_argument('id',nargs='?');parser.add_argument('--state',default='');parser.add_argument('--note',default='');args=parser.parse_args();api=API()
+    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['pending','approve','reject','backup','requests','request','delete-request','accounts','admin-ids']);parser.add_argument('id',nargs='?');parser.add_argument('--state',default='');parser.add_argument('--note',default='');args=parser.parse_args();api=API()
     with api.db() as db:
         if args.action=='accounts':
             for a in accounts(db):print(f"{a['login']:<24} {a['provider']:<9} {a['entry'] or '(no puede ser administradora)'}")
@@ -293,6 +297,12 @@ if __name__=='__main__':
             row=db.execute('SELECT * FROM game_requests WHERE id=?',(args.id,)).fetchone()
             if row is None:raise SystemExit('No se encontró la solicitud.')
             print(json.dumps(dict(row),ensure_ascii=False,indent=2))
+        elif args.action=='delete-request':
+            if not args.id:parser.error('Falta el ID.')
+            from .requests import delete
+            try:delete(api,args.id,{'confirm':args.id})
+            except FileNotFoundError as error:raise SystemExit(str(error))
+            print('Solicitud '+args.id+' borrada.')
         elif args.action=='backup':
             if not args.id:parser.error('Falta el archivo de destino.')
             with contextlib.closing(sqlite3.connect(args.id)) as target:db.backup(target)

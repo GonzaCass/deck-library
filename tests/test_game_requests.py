@@ -106,6 +106,39 @@ class GameRequestTests(unittest.TestCase):
         for bad in ('tomorrow',-1,time.time()+999999):
             with self.assertRaises(ValueError):self.api.handle('POST','/v1/me/requests/'+identifier+'/read',{}, {'updated':bad},'player-session')
 
+    def test_only_administrators_can_delete_a_request_and_it_goes_with_its_replies(self):
+        keep=self.ask(title='Otro juego')['id'];identifier=self.ask(token='player-session')['id'];route='/v1/admin/requests/'+identifier+'/delete'
+        self.api.handle('POST','/v1/admin/requests/'+identifier,{}, {'note':'Probando'},'owner-session')
+        for token in ('','player-session','github-session','unknown-session'):
+            with self.assertRaises(FileNotFoundError):self.api.handle('POST',route,{}, {'confirm':identifier},token)
+        with self.assertRaisesRegex(ValueError,'Confirmar'):self.api.handle('POST',route,{}, {},'owner-session')
+        with self.assertRaisesRegex(ValueError,'Confirmar'):self.api.handle('POST',route,{}, {'confirm':keep},'owner-session')
+        self.assertEqual(self.api.handle('POST',route,{}, {'confirm':identifier},'owner-session'),{'ok':True,'deleted':identifier})
+        listed=[r['id'] for r in self.api.handle('GET','/v1/admin/requests',{}, {},'owner-session')['requests']];self.assertEqual(listed,[keep])
+        self.assertEqual(self.api.handle('GET','/v1/me/requests',{}, {},'player-session')['requests'],[])
+        with self.api.db() as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM request_replies WHERE request=?',(identifier,)).fetchone()[0],0)
+        with self.assertRaises(FileNotFoundError):self.api.handle('POST',route,{}, {'confirm':identifier},'owner-session')
+        self.assertTrue(self.api.handle('GET','/health',{}, {})['request_delete'])
+
+    def test_deleting_a_request_from_a_problem_report_removes_the_report_so_it_is_not_imported_again(self):
+        report_id='fedcba9876543210'
+        with self.api.db() as db:db.execute('INSERT INTO bug_reports VALUES(?,?,?)',(report_id,json.dumps({'title':'Old report','description':'x'}),1))
+        API(self.api.path,client_id='public-test')
+        identifier=next(r['id'] for r in self.api.handle('GET','/v1/admin/requests',{}, {},'owner-session')['requests'] if r['report_id']==report_id)
+        self.api.handle('POST','/v1/admin/requests/'+identifier+'/delete',{}, {'confirm':identifier},'owner-session')
+        API(self.api.path,client_id='public-test')
+        with self.api.db() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM game_requests').fetchone()[0],0);self.assertEqual(db.execute('SELECT COUNT(*) FROM bug_reports').fetchone()[0],0)
+
+    def test_the_console_deletes_a_request_by_its_number(self):
+        import io,os,sys,runpy,warnings
+        from contextlib import redirect_stdout
+        identifier=self.ask()['id'];out=io.StringIO()
+        with patch.dict(os.environ,{'COMMUNITY_DB':str(self.api.path)}),patch.object(sys,'argv',['server','delete-request',identifier]),redirect_stdout(out),warnings.catch_warnings():
+            warnings.simplefilter('ignore',RuntimeWarning);runpy.run_module('community.server',run_name='__main__')
+        self.assertIn(identifier,out.getvalue())
+        with self.api.db() as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM game_requests').fetchone()[0],0)
+
     def test_signed_in_problem_reports_share_the_private_inbox_and_reply_notifications(self):
         from deck_library.bug_report import collect
         from deck_library.models import Store
