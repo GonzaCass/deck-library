@@ -16,10 +16,12 @@ class ToolboxMixin:
         tools=[('Convertir un juego de Switch','Convierte un XCI o NSP propio (y su actualización) en la carpeta exefs y romfs que piden algunos ports.','Convertir','folder',lambda _:self.switch_convert_page()),
                ('Extraer una ISO de Xbox, Xbox 360 o PS3','Extrae el contenido de una ISO a una carpeta, verificándolo. Sirve para los ports que piden la carpeta del juego.','Extraer','folder',lambda _:self.iso_extract_page()),
                ('Extraer un NUP de Switch 2','Extrae un archivo .nup (juego, actualización y DLC sin cifrar) a una carpeta exefs y romfs, comprobando cada archivo.','Extraer','folder',lambda _:self.nup_extract_page()),
-               ('Switch 2 (experimental)','Emulador y carpeta para juegos de Switch 2. Se usan forks de Eden que todavía no son del todo compatibles.','Ver','controller',lambda _:self.switch2_page()),
                ('ROMs y ports instalados','Gestionar la copia de consola de un juego que ya tiene un port.','Gestionar ROMs','folder',lambda _:self.originals_dialog()),
                ('Duplicados y conflictos','Posibles copias de juegos e instalaciones alternativas.','Revisar','search',lambda _:self.conflicts_page()),
                ('Juegos ocultos','Restaurar juegos quitados de la biblioteca sin borrar sus archivos.','Juegos ocultos','library',self.hidden_games_dialog)]
+        # Emulating Switch 2 games is unrelated to ports (Longshot builds its own game): only shown once it applies.
+        if self.preferences.get('emulators',{}).get('switch2') or any(e.platform=='Switch 2' and e.kind=='emulated' for e in self.entries):
+            tools.insert(3,('Emulador de Switch 2 (experimental)','Para jugar juegos de Switch 2 emulados con forks de Eden. Los ports no lo necesitan.','Ver','controller',lambda _:self.switch2_page()))
         if self.offer_steam_shortcut():tools.append(('Deck Library en Steam','Abrir esta biblioteca desde Steam, a pantalla completa en modo Juego.','Agregar a Steam','steam',self.add_library_to_steam))
         for title,description,caption,icon,action in tools:
             row=SettingsRow(title,description,caption,icon,action);self.tools_box.pack_start(row,False,False,0)

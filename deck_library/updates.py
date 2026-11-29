@@ -160,9 +160,11 @@ def check_all(store,preferences,entries,force=False,get=fetch_json,on_app=None):
     if not ports_due:return state
     state.update(checked=now,errors=[error for error in state['errors'] if error.startswith('app:')])
     from . import ports
-    for key,run in (('ports',lambda:check_quiver(preferences,get)),('catalog',lambda:ports.installed_updates(store,get)),('project2099',lambda:check_project2099(entries,get)),('wiicompiled',lambda:__import__('deck_library.wiiupdate',fromlist=['check']).check(preferences,get))):
+    failures=[]
+    for key,run in (('ports',lambda:check_quiver(preferences,get)),('catalog',lambda:ports.installed_updates(store,get,failures,state.get('catalog') or [])),('project2099',lambda:check_project2099(entries,get)),('wiicompiled',lambda:__import__('deck_library.wiiupdate',fromlist=['check']).check(preferences,get))):
         try:state[key]=run()
         except (OSError,ValueError,KeyError) as error:state['errors'].append(f'{key}: {error}')
+    state['errors']+=failures  # shown as «No se pudo consultar <port>: <error>»
     if preferences.get('catalog_auto',True):
         try:state['presets']=refresh_presets(preferences,store)
         except (OSError,ValueError,KeyError) as error:state['errors'].append(f'presets: {error}')

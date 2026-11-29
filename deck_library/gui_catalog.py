@@ -166,7 +166,7 @@ class CatalogMixin:
         from .ui_components import PortImage
         compact=self.compact_screen()
         for item in matches[:limit]:
-            card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=0);card.set_size_request(174,-1);card.get_style_context().add_class('port-card');open_=button('',lambda _,i=item:self.port_details(i));open_.get_style_context().add_class('catalog-open');body=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=0);open_.remove(open_.get_child());open_.add(body);card.pack_start(open_,False,False,0)
+            card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=0);card.set_size_request(174,-1);card.get_style_context().add_class('port-card');open_=button('',lambda _,i=item:self.open_port_card(i));open_.get_style_context().add_class('catalog-open');body=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=0);open_.remove(open_.get_child());open_.add(body);card.pack_start(open_,False,False,0)
             image=PortImage();cover=Gtk.Overlay();cover.add(image);body.pack_start(cover,False,False,0);images.append((item,image));chips={'tl':[],'tr':[],'bl':[]}
             title,mapped_platform=resolve_game_identity(item)
             pinfo=platform_info(mapped_platform or item.get('list',''))
@@ -332,6 +332,7 @@ class CatalogMixin:
         requirement=original_requirement(item)
         shown_req_label=requirement['label'] if requirement['known'] else pattern['short']
         shown_req_details=requirement['details'] if requirement['known'] else pattern['summary']
+        if item.get('preparation')=='launcher' and not item.get('setup'):shown_req_details+='\n\nEl port tiene su propio asistente: los archivos se eligen al abrirlo, no hace falta prepararlos antes.'
         req_title=label(shown_req_label,'title');req_title.set_halign(Gtk.Align.CENTER);req_title.set_justify(Gtk.Justification.CENTER);original_card.pack_start(req_title,False,False,0)
         if item.get('bios'):
             from .i18n import t
@@ -523,6 +524,11 @@ class CatalogMixin:
         from .gui_switch import SWITCH_PORTS,minimum_for
         kind=pattern['kind'];row=Gtk.Box(spacing=8);has_buttons=False
         installed=ports.records(self.store).get(item['repository'])
+        if item.get('preparation')=='launcher' and not item.get('setup'):
+            # The port's own assistant takes the ISO or folder; extracting or choosing it here would only duplicate that step.
+            if installed:
+                row.pack_start(ActionButton('Abrir el asistente del port','play',lambda _:(page.response(Gtk.ResponseType.CLOSE),GLib.idle_add(lambda:(self.open_installed_port(installed),False)[1])),'primary'),False,False,0);panel.pack_start(row,False,False,2)
+            return
         if kind=='switch' or item['repository'].lower() in SWITCH_PORTS:
             def convert(_):
                 page.response(Gtk.ResponseType.CLOSE)
@@ -755,6 +761,14 @@ class CatalogMixin:
         pattern=classify_port(item)
         if pattern['kind']=='generic':return
         game_title,_=resolve_game_identity(item)
+        if item.get('preparation')=='launcher':
+            page=InlineDialog(title=(game_title or item['name'])+' instalado',transient_for=self);page.add_button('Ir a la biblioteca',Gtk.ResponseType.CLOSE)
+            card=self.card(page.get_content_area(),'El port tiene su propio asistente')
+            card.pack_start(label(item.get('source_note') or 'Al abrirlo, el port pide los archivos del juego original.','muted'),False,False,0)
+            actions=Gtk.Box(spacing=10);actions.set_margin_top(6)
+            actions.pack_start(ActionButton('Abrir el port','play',lambda _:(page.destroy(),self.open_installed_port(record)),'primary'),False,False,0)
+            actions.pack_start(ActionButton('Más tarde','check',lambda _:page.destroy(),'quiet'),False,False,0)
+            card.pack_start(actions,False,False,0);page.connect('response',lambda *_:page.destroy());page._mount();return
         page=InlineDialog(title=(game_title or item['name'])+' instalado',transient_for=self)
         page.add_button('Ir a la biblioteca',Gtk.ResponseType.CLOSE)
         body=page.get_content_area();body.set_spacing(10)

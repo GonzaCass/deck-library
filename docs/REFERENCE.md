@@ -23,10 +23,10 @@ The interface comes in English and Spanish. Change it under **Settings → Cover
 In Steam Deck Desktop Mode, extract the archive and double-click **Instalar.sh**, choosing **Run / Ejecutar**. This installs the app and opens it. Alternatively, open a terminal in the extracted folder:
 
 ```sh
-python3 install.py --desktop
+python3 install.py
 ```
 
-Open **Deck Library** from the applications menu or desktop shortcut. No sudo, ROM downloads, emulator installation or SteamOS filesystem changes. The app installs in `~/Applications/DeckLibrary` and keeps private data separately in `~/.local/share/deck-library`.
+Open **Deck Library** from the applications menu. On first launch it asks whether to add a desktop shortcut, pin it to the task bar and add it to Steam; Settings → Deck Library shortcuts changes these later. No sudo, ROM downloads, emulator installation or SteamOS filesystem changes. The app installs in `~/Applications/DeckLibrary` and keeps private data separately in `~/.local/share/deck-library`.
 
 Requires Python 3.11+, PyGObject and GTK 3 (available on the Steam Deck used for validation). On other distributions install their `python3-gi`/GTK 3 packages. The core and its tests use only Python's standard library; no pip packages or network service needed.
 

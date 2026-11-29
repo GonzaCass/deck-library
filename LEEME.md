@@ -49,8 +49,9 @@ Las pruebas están en **Más (•••) → Verificados**. La guía y los repor
 1. Pasar la Deck a **modo Escritorio** y descargar el paquete de [la última versión](https://github.com/GonzaCass/deck-library/releases/latest).
 2. Extraerlo, abrir la carpeta y hacer doble clic en **Instalar.sh**. Elegir **Ejecutar**.
 3. Completar el asistente y revisar los juegos detectados.
+4. Al abrirla por primera vez, Deck Library pregunta si se quiere un acceso directo en el escritorio, anclarla a la barra de tareas y agregarla a Steam. Se puede cambiar después en **Ajustes → Accesos a Deck Library**.
 
-Si el archivo se abre como texto, ejecutar `python3 install.py --desktop` en esa carpeta. Requiere Python 3.11+ y GTK 3/PyGObject. No necesita sudo ni pip en la Steam Deck utilizada para las pruebas.
+Si el archivo se abre como texto, ejecutar `python3 install.py` en esa carpeta. Requiere Python 3.11+ y GTK 3/PyGObject. No necesita sudo ni pip en la Steam Deck utilizada para las pruebas.
 
 ## 🕹️ Abrir desde Steam
 

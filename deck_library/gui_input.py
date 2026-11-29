@@ -165,7 +165,8 @@ class InputMixin:
             preferred=getattr(self,'home_targets',{}).get(getattr(self,'home_focus_id',None)) or getattr(self,'home_play',None)
         if not workflow and window is self and self.pages.get_visible_child_name()=='detail':
             preferred=getattr(self,'game_play_button',None) if self.game_tab=='profiles' else getattr(self.game_pages.get_visible_child(),'back_control',None)
-        target=preferred if preferred in targets else next(iter(targets),None)
+        # Never land on a text field by itself: with the controller, A on it opens the Steam keyboard. Search fields stay one move away.
+        target=preferred if preferred in targets else next((t for t in targets if not isinstance(t,Gtk.Entry)),None) or next(iter(targets),None)
         if target:target.grab_focus();self.mark_controller_focus(window,target);self.reveal_focus(target)
         return False
 

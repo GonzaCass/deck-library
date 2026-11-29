@@ -81,9 +81,9 @@ Las tarjetas del catálogo muestran los requisitos revisados del original: ident
 
 1. Descargar `DeckLibrary-1.2.2.tar.gz` desde [la última versión publicada](https://github.com/GonzaCass/deck-library/releases/latest) y extraerlo en modo Escritorio.
 2. Abrir la carpeta y hacer doble clic en **Instalar.sh**. Elegir **Ejecutar** cuando Dolphin pregunte.
-3. Se instala la aplicación y se abre. También queda **Deck Library** en el escritorio y en el menú de aplicaciones.
+3. Se instala la aplicación y se abre. Queda **Deck Library** en el menú de aplicaciones. La primera vez que se abre pregunta si se quiere un acceso directo en el escritorio, anclarla a la barra de tareas y agregarla a Steam; se puede cambiar después en **Ajustes → Accesos a Deck Library**.
 
-Si Dolphin abre el archivo como texto, abrir una terminal en esa carpeta y ejecutar `python3 install.py --desktop`. Necesita Python 3.11+ y GTK 3/PyGObject; se verificaron en la Deck utilizada. No necesita sudo ni pip.
+Si Dolphin abre el archivo como texto, abrir una terminal en esa carpeta y ejecutar `python3 install.py`. Necesita Python 3.11+ y GTK 3/PyGObject; se verificaron en la Deck utilizada. No necesita sudo ni pip.
 
 ## Primer inicio
 

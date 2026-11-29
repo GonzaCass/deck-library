@@ -189,6 +189,7 @@ def scan(home=None,extra_roots=(),preferences=None):
       if ports.is_dir():
         for folder in ports.iterdir():
             if not folder.is_dir() or folder.name in ('quiver-launcher','steamdeck-tools','deck-library') or is_launcher_root(folder):continue
+            if (folder/'app.py').is_file() and (folder/'deck_library').is_dir():continue  # a copy of Deck Library itself, not a game
             from .ports import entries_for as installed_ports
             managed=installed_ports(folder)
             if managed:

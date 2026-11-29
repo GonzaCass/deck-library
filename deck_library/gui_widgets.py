@@ -34,9 +34,23 @@ class PageStack(Gtk.Stack):
         child=self.get_child_by_name(name)
         if child is not None:child.show()
         self.set_transition_type(Gtk.StackTransitionType.NONE);self.set_transition_duration(0)
+        window=self.get_toplevel();before=window.get_focus() if isinstance(window,Gtk.Window) else None
         super().set_visible_child_name(name)
+        if child is not None and before is not None:self.keep_focus_off_text(window,before,child)
         GLib.idle_add(self.allocate_visible_page)
         if current!=name and child is not None:motion.enter_page(child)
+
+    @staticmethod
+    def keep_focus_off_text(window,before,child):
+        """GTK focuses the first control of the new page, often its search field; with a controller, A then opens the keyboard."""
+        after=window.get_focus()
+        if after is before or not isinstance(after,Gtk.Entry) or not after.is_ancestor(child):return
+        targets=window.control_targets(child) if hasattr(window,'control_targets') else []
+        target=next((t for t in targets if not isinstance(t,Gtk.Entry)),None)
+        if target is not None:
+            target.grab_focus()
+            if hasattr(window,'mark_controller_focus'):window.mark_controller_focus(window,target)
+        else:window.set_focus(None)
 
     def allocate_visible_page(self):
         child=self.get_visible_child()

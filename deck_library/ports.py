@@ -819,10 +819,13 @@ def uninstall(repository,store=None,root=None):
     kept=[e for e in store.load() if e.id not in ids and e.metadata.get('port_repository')!=repository];store.save(kept)
     return {'folder':record['folder'],'backup':str(destination) if destination else '','ids':ids,'name':record.get('name',repository)}
 
-def installed_updates(store,get=fetch_json):
-    """Catalog ports with a newer release than their installed receipt."""
+def installed_updates(store,get=fetch_json,failures=None,previous=()):
+    """Catalog ports with a newer release than their installed receipt.
+
+    A port whose release cannot be read (GitHub's hourly limit, no network) is reported in `failures` and keeps the update
+    found by the previous check, instead of silently disappearing from the list."""
     from .updates import is_newer
-    result=[]
+    result=[];known={p.get('repository'):p for p in previous if isinstance(p,dict)}
     for repo,record in records(store).items():
         if record.get('external_install'):continue
         if record.get('web'):
@@ -831,7 +834,11 @@ def installed_updates(store,get=fetch_json):
             if resolved['tag'] and resolved['tag']!=record.get('tag'):result.append({'name':record.get('name',repo),'repository':repo,'installed':record.get('tag',''),'latest':resolved['tag'],'page':resolved['page']})
             continue
         try:release=release_for(repo,get)
-        except (OSError,ValueError):continue
+        except (OSError,ValueError) as error:
+            if failures is not None:failures.append(record.get('name',repo)+': '+str(error))
+            old=known.get(repo)
+            if old and old.get('installed')==record.get('tag',''):result.append(old)
+            continue
         tag=str(release.get('tag_name',''))
         if tag and is_newer(tag,record.get('tag')) and package_plan({'repository':repo,**record},release.get('assets',[])):result.append({'name':record.get('name',repo),'repository':repo,'installed':record.get('tag',''),'latest':tag,'page':release.get('html_url',''),'notes':(release.get('body') or '')[:8000]})
     return result
@@ -869,7 +876,23 @@ def entry_for(folder,record=None):
     title=record.get('game_title') or record.get('cover_title') or next((b.get('cover_title','') for b in BUILTIN if b['repository']==record['repository']),'')
     identity=record.get('entry_id','')
     if not isinstance(identity,str) or not re.fullmatch(r'[a-f0-9]{20}',identity):identity=port_id(record['repository'])
-    return Entry(record.get('name',folder.name),command,'port','Windows' if record.get('runtime')=='proton' else 'Linux',str(exe),cwd,id=identity,metadata={'port_repository':record['repository'],**({'game_title':title} if title else {}),'original_platform':record.get('original_platform') or next((platform_for(b.get('category','')) for b in BUILTIN if b['repository']==record['repository']),''),'configured':bool(record.get('configured')) if record.get('setup') else True,'port_tag':record.get('tag',''),**({'sandbox':'flatpak-kde-sdk'} if record.get('sandbox') else {}),**({'built':True} if built.is_file() and record.get('sandbox') else {}),**({'configured':True} if record.get('configured') else {})})
+    port_name=record.get('name',folder.name)
+    return Entry(library_name(record,port_name,title),command,'port','Windows' if record.get('runtime')=='proton' else 'Linux',str(exe),cwd,id=identity,metadata={'port_repository':record['repository'],'port_name':port_name,**({'game_title':title} if title else {}),'original_platform':record.get('original_platform') or next((platform_for(b.get('category','')) for b in BUILTIN if b['repository']==record['repository']),''),'configured':bool(record.get('configured')) if record.get('setup') else True,'port_tag':record.get('tag',''),**({'sandbox':'flatpak-kde-sdk'} if record.get('sandbox') else {}),**({'built':True} if built.is_file() and record.get('sandbox') else {}),**({'configured':True} if record.get('configured') else {})})
+
+
+def library_name(record,port_name,title=''):
+    """The game's name when the port is called something else (Savage Wind Recomp → Breath of the Wild).
+
+    A name that already contains the game (Spider-Man (PS1 recompilado), Ocarina of Time — Cooperativo online) is kept:
+    it tells variants of the same game apart."""
+    from .port_patterns import resolve_game_identity
+    game,_=resolve_game_identity({'repository':record.get('repository',''),'name':port_name,'game_title':title,'list':record.get('category') or ''})
+    def words(value):return ' '+re.sub(r'[^a-z0-9]+',' ',str(value).casefold()).strip()+' '
+    # Compare whole words, also against the subtitle after a franchise prefix ("Ocarina of Time" in "The Legend of Zelda: Ocarina of Time").
+    if not game or not words(game).strip() or any(words(part) in words(port_name) for part in {game,game.rsplit(':',1)[-1]} if words(part).strip()):return port_name
+    # Titles stored as "Legend of Zelda, The - …" are not better than a clean port name.
+    if ', the' in game.casefold():return port_name
+    return game
 
 
 def entries_for(folder,record=None):

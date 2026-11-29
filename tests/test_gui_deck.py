@@ -2732,8 +2732,10 @@ class DeckUITests(unittest.TestCase):
                     for child in widget.get_children():walk(child)
             walk(page);return values
         self.w.tools_page();self.settle()
-        labels=[c.get_label() for c in self.w.control_targets(self.w.tools_box) if isinstance(c,Gtk.Button)]
-        self.assertTrue(any('Switch 2' in (caption or '') for caption in labels) or any('Switch 2' in value for value in texts(self.w.tools_box)))
+        self.assertFalse(any('Emulador de Switch 2' in value for value in texts(self.w.tools_box)))
+        from deck_library.models import Entry
+        self.w.entries=[Entry('Juego de Switch 2',['/bin/true'],kind='emulated',platform='Switch 2',source='/tmp/game.nsp')];self.w.tools_page();self.settle()
+        self.assertTrue(any('Emulador de Switch 2' in value for value in texts(self.w.tools_box)))
         with patch('pathlib.Path.home',return_value=home),patch.object(self.w,'pick_file',return_value=str(chosen)),patch('deck_library.discovery.shutil.which',return_value=None):
             page=self.w.switch2_page();self.settle();shown=' '.join(texts(page))
             for expected in ('Eden oficial','prod.keys','Eglantine','No se detectó ningún emulador','Juegos en .nup'):self.assertIn(expected,shown)

@@ -44,7 +44,7 @@ class ShellMixin:
         self.update_state=updates.cached(self.store);self.refresh_update_badges()
         if self.preferences.get('onboarding_complete') and (os.environ.get('DECK_LIBRARY_UI_PREVIEW')=='1' or self.preferences.get('start_page','home')=='home'):self.home_page()
         if not self.preferences.get('onboarding_complete'):self.start_wizard()
-        else:GLib.idle_add(self.discover)
+        else:GLib.idle_add(self.discover);GLib.timeout_add(900,self.offer_app_shortcuts)
         if self.preferences.get('check_updates',True):self.ui_sources.append(GLib.timeout_add_seconds(5,self.check_updates))
         path=self.store.root/'last-sync.json';self.last_sync_seen=path.stat().st_mtime if path.exists() else 0;self.ui_sources.append(GLib.timeout_add_seconds(3,self.poll_sync));self.refresh_pending()
         self.start_gamepad();GLib.timeout_add_seconds(12,self.top_up_library_art)

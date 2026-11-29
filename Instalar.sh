@@ -2,5 +2,5 @@
 # Double-click in Desktop Mode and choose Run.
 set -eu
 cd -- "$(dirname -- "$0")"
-python3 install.py --desktop
+python3 install.py
 exec "$HOME/Applications/DeckLibrary/launch.sh"

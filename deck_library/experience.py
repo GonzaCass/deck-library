@@ -56,13 +56,11 @@ class ExperienceMixin:
             self.preferences.update(artwork_provider=combo.get_active_id(),steamgriddb_key=key.get_text().strip(),animations=animations.get_active());save_settings(self.preferences,self.store);self.apply_motion();self.artwork_attempted.clear();self.set_status('Ajustes guardados.');self.fetch_covers()
         panel.pack_start(button('Guardar y buscar carátulas',save,True),False,False,0)
         row=wrap_row()
-        from . import motion
-        if not motion.gaming_mode():row.pack_start(button('Agregar Deck Library a Steam',self.add_library_to_steam),False,False,0)
         row.pack_start(button('Instalaciones y carpetas',lambda _:self.installation_dialog()),False,False,0)
         row.pack_start(button('Repetir configuración inicial',lambda _:self.start_wizard()),False,False,0)
         row.pack_start(button('Aplicar ajustes máximos para Steam Deck',lambda _:self.apply_deck_max()),False,False,0)
         row.pack_start(button('Completar arte de todos los accesos directos de Steam',lambda _:self.complete_all_art()),False,False,0)
-        self.settings_box.pack_start(row,False,False,0);self.settings_box.reorder_child(row,2);self.settings_box.show_all();self.pages.set_visible_child_name('settings')
+        self.settings_box.pack_start(row,False,False,0);self.settings_box.reorder_child(row,2);self.app_shortcuts_section(self.settings_box);self.settings_box.show_all();self.pages.set_visible_child_name('settings')
 
     def apply_deck_max(self):
         from . import deckmax
@@ -130,6 +128,7 @@ class ExperienceMixin:
         self.preferences['onboarding_complete']=True;self.preferences['onboarding_skipped']=not complete;save_settings(self.preferences,self.store)
         self.selection_mode=bool(self.checked);self.render();self.pages.set_visible_child_name('library');self.fetch_covers()
         if not complete:GLib.idle_add(self.discover)
+        GLib.timeout_add(400,self.offer_app_shortcuts)
     def wizard_detection_ready(self,found):
         if self.pages.get_visible_child_name()!='welcome' or self.wizard_step!=1:return
         self.wizard_found=found;self.wizard_continue.set_sensitive(True)

@@ -109,7 +109,7 @@ class HelpMixin:
         def focus():
             if self.ui_closed or self.pages.get_visible_child_name()!='validated' or self.validated_search is not search:return False
             attempts[0]+=1
-            target=self.validated_targets.get(getattr(self,'library_focus_id',None),search)
+            target=self.validated_targets.get(getattr(self,'library_focus_id',None)) or next((t for t in self.control_targets(body) if not isinstance(t,Gtk.Entry) and t.get_mapped()),search)
             if not target.get_mapped():return attempts[0]<5
             target.grab_focus();self.mark_controller_focus(self,target);self.reveal_focus(target)
             return self.get_focus() is not target and attempts[0]<5

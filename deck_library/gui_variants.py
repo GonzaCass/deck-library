@@ -1,4 +1,5 @@
 """Visible gameplay evidence and alternative ports, shared by catalog and library."""
+import threading
 from gi.repository import Gtk,GLib
 from . import port_variants
 from .ui_components import badge,text,ActionButton,Reveal
@@ -22,6 +23,57 @@ class VariantsMixin:
     def open_port_variant(self,item,page=None):
         if page is not None:page.response(Gtk.ResponseType.CLOSE)
         GLib.idle_add(lambda:(self.port_details(item),False)[1])
+
+    def open_port_card(self,item):
+        """A game with several ports first asks which one to open, most-starred on top."""
+        index=self.port_variant_index()
+        if index.alternatives(item):return self.port_variant_chooser(item,index)
+        return self.port_details(item)
+
+    def port_variant_chooser(self,item,index=None):
+        from .inline_pages import InlineDialog
+        from . import repo_info,ports,port_patterns
+        index=index or self.port_variant_index()
+        variants=[index.items.get(item['repository'].casefold(),item)]+list(index.alternatives(item))
+        title,_=port_patterns.resolve_game_identity(item)
+        page=InlineDialog(title=(title or item['name'])+' · variantes',transient_for=self);body=page.get_content_area();body.set_spacing(12)
+        body.pack_start(text('Cada variante es un port distinto, de otro repositorio. Arriba la que tiene más estrellas en GitHub.','subtitle',85),False,False,0)
+        status=text('Consultando GitHub…','meta',85);body.pack_start(status,False,False,0)
+        rows=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);body.pack_start(rows,False,False,0)
+        installed={r.casefold() for r in ports.records(self.store)}
+        def day(value):return '/'.join(reversed(value.split('-'))) if value else 'sin dato'
+        def choose(_,candidate):
+            page.destroy();GLib.idle_add(lambda:(self.port_details(candidate),False)[1])
+        def fill(info):
+            if page._closed:return False
+            for child in rows.get_children():child.destroy()
+            ordered=repo_info.order(repo_info.distinct(variants,info),info) if info else variants
+            top=ordered[0]['repository'].casefold() if info and (info.get(ordered[0]['repository'].casefold()) or {}).get('stars') else None
+            for candidate in ordered:
+                key=candidate['repository'].casefold();data=info.get(key) or {}
+                card=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6);card.get_style_context().add_class('card')
+                head=Gtk.Box(spacing=8);head.pack_start(text(candidate['repository'],'title',60),False,False,0)
+                if key==top:head.pack_start(badge('Más estrellas','blue',16),False,False,0)
+                if key in installed:head.pack_start(badge('Instalada','green',12),False,False,0)
+                card.pack_start(head,False,False,0)
+                if data:
+                    line='★ '+str(data['stars'])+' estrellas · creada el '+day(data['created'])+' · última actualización el '+day(data['updated'])
+                    if data.get('archived'):line+=' · archivada'
+                else:line='Sin datos de GitHub' if key.startswith('web/') or not info else 'No se pudieron leer los datos de GitHub'
+                card.pack_start(text(line,'meta',85),False,False,0)
+                card.pack_start(self.variant_badge(index.assess(candidate)),False,False,0)
+                card.pack_start(ActionButton('Ver esta variante','controller',lambda w,c=candidate:choose(w,c),'primary' if key==(top or ordered[0]['repository'].casefold()) else 'steam-outline'),False,False,0)
+                rows.pack_start(card,False,False,0)
+            status.set_text('' if info else 'Sin conexión con GitHub: se muestran sin ordenar.');status.set_visible(not info)
+            rows.show_all();self.refresh_layout();return False
+        fill({})
+        status.set_text('Consultando GitHub…');status.show()
+        def work():
+            try:info=repo_info.get(self.store,[v['repository'] for v in variants])
+            except Exception:info={}
+            GLib.idle_add(fill,info)
+        threading.Thread(target=work,daemon=True).start()
+        page.add_button('Volver',Gtk.ResponseType.CLOSE);page.connect('response',lambda *_:page.destroy());page._mount();return page
 
     def build_port_evidence(self,parent,item,page,index):
         assessment=index.assess(item);panel=self.card(parent,'Prueba de juego en Steam Deck')

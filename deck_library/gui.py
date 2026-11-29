@@ -22,6 +22,7 @@ from .gui_updates import UpdatesMixin
 from .gui_catalog import CatalogMixin
 from .library_view import TYPES,entry_type,visible_entries
 from .experience import ExperienceMixin
+from .gui_app_shortcuts import AppShortcutsMixin
 from .artwork import find_cover
 
 from .ui_theme import CSS,css,load_fonts
@@ -50,7 +51,7 @@ from .gui_rom_locations import RomLocationsMixin
 
 from .gui_compatibility import CompatibilityMixin
 
-class Window(CompatibilityMixin,RomLocationsMixin,PortLocationsMixin,ShatteredMixin,RefreshMixin,RemovalMixin,ToolboxMixin,RequestsMixin,SwitchMixin,VariantsMixin,HelpMixin,HomeMixin,OriginalsMixin,InputMixin,ProgressMixin,GameMixin,ShellMixin,EditorMixin,CommunityMixin,LibraryToolsMixin,ActionsMixin,CatalogMixin,UpdatesMixin,ExperienceMixin,ToolsMixin,Gtk.Window):
+class Window(AppShortcutsMixin,CompatibilityMixin,RomLocationsMixin,PortLocationsMixin,ShatteredMixin,RefreshMixin,RemovalMixin,ToolboxMixin,RequestsMixin,SwitchMixin,VariantsMixin,HelpMixin,HomeMixin,OriginalsMixin,InputMixin,ProgressMixin,GameMixin,ShellMixin,EditorMixin,CommunityMixin,LibraryToolsMixin,ActionsMixin,CatalogMixin,UpdatesMixin,ExperienceMixin,ToolsMixin,Gtk.Window):
     def __init__(self):
         Gtk.Window.__init__(self,title='Deck Library');self.init_shell()
 

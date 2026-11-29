@@ -49,8 +49,9 @@ Gameplay reports are under **More (•••) → Verified**. The guide and bug 
 1. Switch the Deck to **Desktop Mode** and download the archive from [the latest release](https://github.com/GonzaCass/deck-library/releases/latest).
 2. Extract it, open the folder and double-click **Instalar.sh**. Choose **Run**.
 3. Complete the setup assistant and review the detected games.
+4. On first launch, Deck Library asks whether to add a desktop shortcut, pin it to the task bar and add it to Steam. This can be changed later in **Settings → Deck Library shortcuts**.
 
-If the file opens as text, run `python3 install.py --desktop` in that folder. Requires Python 3.11+ and GTK 3/PyGObject. No sudo or pip installation is needed on the validated Steam Deck setup.
+If the file opens as text, run `python3 install.py` in that folder. Requires Python 3.11+ and GTK 3/PyGObject. No sudo or pip installation is needed on the validated Steam Deck setup.
 
 ## 🕹️ Use it from Steam
 
