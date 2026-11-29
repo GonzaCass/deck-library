@@ -1,5 +1,7 @@
 """First-run offer and Settings section for Deck Library's own shortcuts: desktop, task bar and Steam."""
 import os,pathlib
+import gi
+gi.require_version("Gtk","3.0")
 from gi.repository import Gtk,GLib
 from . import app_shortcuts,motion
 from .inline_pages import InlineDialog
