@@ -53,6 +53,12 @@ Las pruebas están en **Más (•••) → Verificados**. La guía y los repor
 
 Si el archivo se abre como texto, ejecutar `python3 install.py` en esa carpeta. Requiere Python 3.11+ y GTK 3/PyGObject. No necesita sudo ni pip en la Steam Deck utilizada para las pruebas.
 
+## 🎬 Video tutorial
+
+[![Video tutorial de Deck Library de MG TUTORIALES](https://i.ytimg.com/vi/Yh_-cPddPZA/hqdefault.jpg)](https://www.youtube.com/watch?v=Yh_-cPddPZA)
+
+[**Cómo instalar juegos compilados en la Steam Deck con Deck Library**](https://www.youtube.com/watch?v=Yh_-cPddPZA), video en español de [MG TUTORIALES](https://www.youtube.com/@moisesgb7753). Gracias a Moises por el tutorial.
+
 ## 🕹️ Abrir desde Steam
 
 1. En modo Escritorio, abrir **Más (•••) → Agregar a Steam**. La acción aparece mientras Deck Library no tenga un acceso ni esté pendiente de agregar.

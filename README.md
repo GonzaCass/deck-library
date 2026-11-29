@@ -53,6 +53,12 @@ Gameplay reports are under **More (•••) → Verified**. The guide and bug 
 
 If the file opens as text, run `python3 install.py` in that folder. Requires Python 3.11+ and GTK 3/PyGObject. No sudo or pip installation is needed on the validated Steam Deck setup.
 
+## 🎬 Video tutorial
+
+[![Video: Deck Library tutorial by MG TUTORIALES](https://i.ytimg.com/vi/Yh_-cPddPZA/hqdefault.jpg)](https://www.youtube.com/watch?v=Yh_-cPddPZA)
+
+[**How to install compiled games on the Steam Deck with Deck Library**](https://www.youtube.com/watch?v=Yh_-cPddPZA), a Spanish-language video by [MG TUTORIALES](https://www.youtube.com/@moisesgb7753). Thanks to Moises for the tutorial.
+
 ## 🕹️ Use it from Steam
 
 1. In Desktop Mode, open **More (•••) → Add to Steam**. This action appears only while Deck Library has no shortcut or pending addition.
