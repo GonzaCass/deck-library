@@ -1,0 +1,42 @@
+name: Build Deck Library (Rust + Tauri v2 SteamOS)
+
+on:
+  push:
+    branches: [deckstop-lan-sync, main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-steamos:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install frontend dependencies and build
+        working-directory: deck-ui
+        run: |
+          npm install
+          npm run build
+
+      - name: Build Rust + Tauri v2 AppImage & deb
+        working-directory: deck-ui
+        run: npx tauri build --bundles appimage,deb
+
+      - name: Upload SteamOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deck-library-steamos-x86_64
+          path: |
+            deck-ui/src-tauri/target/release/bundle/appimage/*.AppImage
+            deck-ui/src-tauri/target/release/bundle/deb/*.deb

@@ -21,6 +21,41 @@
       "platform": "PlayStation",
       "repositories": ["web/ctr-turbocharged", "ctr-tools/ctr-native"],
       "issues": []
+    },
+    {
+      "id": "oot-switch2",
+      "title": "The Legend of Zelda: Ocarina of Time (Switch 2)",
+      "platform": "Switch 2",
+      "repositories": ["web/longshot", "tangerineturtle1/NX2navi", "ItsNotRexed/Hookshot", "Mars7x/echora"],
+      "issues": []
+    },
+    {
+      "id": "mario-kart-world",
+      "title": "Mario Kart World",
+      "platform": "Switch 2",
+      "repositories": ["adriadam10/mkw-recomp", "STS78721/MKW-THWOMP"],
+      "issues": []
+    },
+    {
+      "id": "pokemon-pokopia",
+      "title": "Pokémon Pokopia",
+      "platform": "Switch 2",
+      "repositories": ["Dittobyte/Recompia", "drakolordx7/switch2-recomp"],
+      "issues": []
+    },
+    {
+      "id": "orbitals-switch2",
+      "title": "Orbitals",
+      "platform": "Switch 2",
+      "repositories": ["Dimi-Sama/OrbitalsPCRecomp", "STS78721/ORBIT"],
+      "issues": []
+    },
+    {
+      "id": "metroid-prime-4",
+      "title": "Metroid Prime 4: Beyond",
+      "platform": "Switch 2",
+      "repositories": ["linuxopt/mp4-recomp", "jaigner-hub/metroid-prime-4-recomp"],
+      "issues": []
     }
   ]
 }

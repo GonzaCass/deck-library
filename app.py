@@ -9,11 +9,14 @@ def main():
     parser=argparse.ArgumentParser(description=i18n.translate('Deck Library — ports y juegos emulados, juntos en Steam'))
     parser.add_argument('--gaming',action='store_true',help=i18n.translate('Abrir a pantalla completa desde Steam'))
     sub=parser.add_subparsers(dest='action')
-    for name in ('scan','sync','launch','check','import-pc','receive-pc'):
+    for name in ('scan','sync','launch','check','import-pc','receive-pc','bridge'):
         p=sub.add_parser(name)
         if name in ('launch','check'):p.add_argument('id')
         p.add_argument('--data-dir')
         if name=='import-pc':p.add_argument('manifest')
+        if name=='bridge':
+            p.add_argument('--port',type=int,default=0)
+            p.add_argument('--demo',action='store_true')
         if name=='receive-pc':
             p.add_argument('--host')
             p.add_argument('--persistent',action='store_true')
@@ -27,6 +30,9 @@ def main():
         from deck_library.gui import run
         run();return 0
     store=Store(args.data_dir)
+    if args.action=='bridge':
+        from deck_library.ui_bridge import serve
+        return serve(store,port=args.port,demo=args.demo)
     if args.action=='receive-pc':
         import threading
         from deck_library.lan_transfer import Receiver

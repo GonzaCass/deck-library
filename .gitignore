@@ -40,3 +40,9 @@ ports.json
 
 # Generated Keycloak provider; source and build instructions are public.
 /community/keycloak-mail/*.jar
+
+# Rust + Tauri v2 frontend build artifacts
+deck-ui/node_modules/
+deck-ui/dist/
+deck-ui/src-tauri/target/
+
