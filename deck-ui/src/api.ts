@@ -70,6 +70,8 @@ export interface AppState {
   updates_count: number;
   catalog_count: number;
   switch2_ports_count: number;
+  battery_percent?: number | null;
+  charging?: boolean;
 }
 
 export interface SystemStatus {
@@ -147,7 +149,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
 export function coverSrc(game: GameItem): string | undefined {
   if (game.cover_url) return game.cover_url;
   if (game.cover_path && bridge) {
-    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(game.cover_path)}`;
+    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(game.cover_path)}&token=${encodeURIComponent(bridge.token)}`;
   }
   return undefined;
 }

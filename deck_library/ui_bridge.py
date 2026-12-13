@@ -263,6 +263,34 @@ def _load_switch2_emulators(repo_root: pathlib.Path) -> dict:
     return {'emulators': []}
 
 
+def _resolve_cover(entry: Entry) -> str:
+    for candidate in (getattr(entry, 'cover', ''), getattr(entry, 'icon', '')):
+        if candidate and pathlib.Path(candidate).is_file():
+            return str(candidate)
+    try:
+        from . import artwork
+        found = artwork.find_cover(entry)
+        if found:
+            return str(found)
+    except Exception:
+        pass
+    return ''
+
+
+def _read_battery() -> dict:
+    for name in ('BAT1', 'BAT0'):
+        base = pathlib.Path('/sys/class/power_supply') / name
+        cap = base / 'capacity'
+        if cap.is_file():
+            try:
+                pct = min(100, max(0, int(cap.read_text().strip())))
+                status = (base / 'status').read_text().strip().lower() if (base / 'status').is_file() else ''
+                return {'battery_percent': pct, 'charging': 'charging' in status and 'discharging' not in status}
+            except (OSError, ValueError):
+                pass
+    return {'battery_percent': None, 'charging': False}
+
+
 def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict) -> dict:
     meta = entry.metadata or {}
     return {
@@ -280,8 +308,8 @@ def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict) -> dict:
         'in_steam': bool(meta.get('steam_appid')),
         'verified': bool(meta.get('verified', True)),
         'tags': [t for t in [meta.get('adapter') or 'Vulkan', 'Steam Deck'] if t],
-        'repository': meta.get('repository') or '',
-        'cover_path': entry.icon or '',
+        'repository': meta.get('port_repository') or meta.get('repository') or '',
+        'cover_path': _resolve_cover(entry),
         'note': meta.get('note') or '',
     }
 
@@ -418,9 +446,10 @@ class BridgeState:
         return {'launched': True, 'demo': False, 'name': entry.name}
 
 
-def serve(store: Store | None = None, port: int = 0, demo: bool = False) -> int:
+def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_dir: str | None = None) -> int:
     store = store or Store()
     repo_root = pathlib.Path(__file__).resolve().parent.parent
+    static_root = pathlib.Path(static_dir).resolve() if static_dir else None
     token = secrets.token_urlsafe(24)
     state = BridgeState(store, repo_root, demo=demo)
 
@@ -439,8 +468,12 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False) -> int:
             self.end_headers()
             self.wfile.write(body)
 
-        def _authorized(self) -> bool:
-            return self.headers.get('X-Deck-Token') == token
+        def _authorized(self, qs=None) -> bool:
+            if self.headers.get('X-Deck-Token') == token:
+                return True
+            if qs and (qs.get('token', [''])[0] == token):
+                return True
+            return False
 
         def do_OPTIONS(self):
             self.send_response(204)
@@ -450,16 +483,34 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False) -> int:
             self.end_headers()
 
         def do_GET(self):
-            if not self._authorized():
-                self._send(401, {'error': 'Unauthorized'})
-                return
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
+            if not parsed.path.startswith('/api/'):
+                if static_root and static_root.is_dir():
+                    rel = parsed.path.lstrip('/') or 'index.html'
+                    target = (static_root / rel).resolve()
+                    if not str(target).startswith(str(static_root)) or not target.is_file():
+                        target = static_root / 'index.html'
+                    if target.is_file():
+                        mime, _ = mimetypes.guess_type(str(target))
+                        data = target.read_bytes()
+                        self.send_response(200)
+                        self.send_header('Content-Type', mime or 'application/octet-stream')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                self._send(404, {'error': 'Not found'})
+                return
+            if not self._authorized(qs):
+                self._send(401, {'error': 'Unauthorized'})
+                return
             if parsed.path == '/api/health':
                 self._send(200, {'ok': True, 'version': __version__, 'demo': state.demo})
                 return
             if parsed.path == '/api/state':
                 lib = state.library()
+                bat = _read_battery()
                 self._send(200, {
                     'version': __version__,
                     'demo': state.demo,
@@ -470,6 +521,8 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False) -> int:
                     'updates_count': 3 if state.demo else 0,
                     'catalog_count': len(state.catalog_cache),
                     'switch2_ports_count': sum(1 for c in state.catalog_cache if c.get('platform') == 'Switch 2'),
+                    'battery_percent': bat['battery_percent'],
+                    'charging': bat['charging'],
                 })
                 return
             if parsed.path == '/api/catalog':

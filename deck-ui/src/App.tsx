@@ -300,7 +300,17 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       const [liveState, liveSys] = await Promise.all([fetchState(), getSystemStatus()]);
-      if (liveState) setState(liveState);
+      if (liveState) {
+        setState(liveState);
+        if (typeof liveState.battery_percent === 'number') {
+          setSys((prev) => ({
+            ...prev,
+            battery_percent: liveState.battery_percent ?? prev.battery_percent,
+            charging: Boolean(liveState.charging),
+          }));
+          return;
+        }
+      }
       setSys(liveSys);
     })();
   }, []);

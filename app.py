@@ -17,6 +17,7 @@ def main():
         if name=='bridge':
             p.add_argument('--port',type=int,default=0)
             p.add_argument('--demo',action='store_true')
+            p.add_argument('--static')
         if name=='receive-pc':
             p.add_argument('--host')
             p.add_argument('--persistent',action='store_true')
@@ -32,7 +33,7 @@ def main():
     store=Store(args.data_dir)
     if args.action=='bridge':
         from deck_library.ui_bridge import serve
-        return serve(store,port=args.port,demo=args.demo)
+        return serve(store,port=args.port,demo=args.demo,static_dir=args.static)
     if args.action=='receive-pc':
         import threading
         from deck_library.lan_transfer import Receiver
