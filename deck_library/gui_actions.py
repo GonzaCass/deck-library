@@ -197,6 +197,10 @@ class ActionsMixin:
     def set_mods(self,toggle,e):
         e.mods=toggle.get_active();self.store.save(self.entries);self.set_status('Perfil guardado. Se aplica en la próxima ejecución del juego.')
     def play(self,e):
+        if e.metadata.get('deckstop_system') and e.kind=='emulated':
+            from .deck_game_import import launch_entry
+            try:e=launch_entry(self.store,e)
+            except ValueError as error:self.message('No se pudo abrir el juego',str(error));return
         if e.kind=='port':
             e=self.recover_port_location(e)
             if not e:return

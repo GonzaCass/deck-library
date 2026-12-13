@@ -1,0 +1,22 @@
+{
+  "Recibir por red": "Receive over local network",
+  "Ingresar estos datos en TodoJuegos para enviar Orbitals.": "Enter these details in TodoJuegos to send Orbitals.",
+  "Esperando el envío…": "Waiting for the transfer…",
+  "No se pudo recibir por red": "Could not receive over the network",
+  "Dirección de la Deck": "Steam Deck address",
+  "Código de vinculación": "Pairing code",
+  "El código venció. Abrir Recibir por red para generar otro.": "The code expired. Open Receive over local network to generate another.",
+  "Transferencia por red local": "Local network transfer",
+  "Recibir el port y los archivos del juego desde un PC en la misma red.": "Receive the port and the game files from a PC on the same network.",
+  "Importar desde una carpeta": "Import from a folder",
+  "Abrir un paquete de transferencia guardado.": "Open a saved transfer package.",
+  "Conectar la Steam Deck a una red local IPv4.": "Connect the Steam Deck to a local IPv4 network.",
+  "Iniciar el envío desde el PC.": "Start the transfer from the PC.",
+  "La transferencia cambió. Volver a iniciar el envío.": "The transfer changed. Start the transfer again.",
+  "No se pudo abrir la recepción por red. Revisar la red local y OpenSSL.": "Could not start the receiver. Check the local network and OpenSSL.",
+  "La copia existente no coincide con la transferencia.": "The existing copy does not match the transfer.",
+  "El código de vinculación no coincide.": "The pairing code does not match.",
+  "Ya hay una transferencia en curso.": "A transfer is already in progress.",
+  "La solicitud de transferencia no es válida.": "Invalid transfer request.",
+  "No se pudo guardar la transferencia.": "Could not save the transfer."
+}

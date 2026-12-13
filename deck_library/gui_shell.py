@@ -11,14 +11,16 @@ from .ui_components import tooltip_when_cut
 from .artwork import find_cover
 from . import motion,__version__,presets
 
-class ShellMixin:
+from .gui_sync import SyncMixin
+
+class ShellMixin(SyncMixin):
     def init_shell(self):
         from .gui_widgets import label,button,PageStack
         self.set_wmclass('deck-library','deck-library');self.set_icon_from_file(str(self.asset('icon.png')));self.set_default_size(1240,760);self.set_size_request(840,520)
         if self.compact_screen() and not os.environ.get('DECK_LIBRARY_UI_TESTS'):self.maximize()
         from . import layout
         layout.ensure();self.store=Store();self.preferences=settings(self.store);self.view=self.preferences.get('view','covers');self.checked=set();self.selected=None;self.selection_mode=False;self.platform_filter='all';self.type_filter='all';self.artwork_attempted=set();self.artwork_busy=False;self.discover_busy=False;self.wizard_step=0;self.game_tab='profiles';self.detail_game_id=None;self.profile_choice={}
-        self.ui_closed=False;self.ui_sources=[];self.library_focus_id=None;self.library_targets={};self.controller_mode=False
+        self.ui_closed=False;self.ui_sources=[];self.connect('destroy',self.close_link);self.ui_sources.append(GLib.timeout_add_seconds(9,self.start_saved_link));self.library_focus_id=None;self.library_targets={};self.controller_mode=False
         self.get_style_context().add_class('pointer-input');self.connect('button-press-event',self.pointer_input);self.connect('touch-event',self.pointer_input);self.connect('key-press-event',self.keyboard_input)
         self.track_pointer_input(self)
         self.connect('size-allocate',self.update_density);self.connect('destroy',Gtk.main_quit);self.connect('destroy',self.close_ui_sources);self.connect('delete-event',lambda *_:not self.discard_game_edits());self.connect('key-press-event',self.library_key);self.connect('set-focus',self.library_focus_changed);self.connect('map',self.fit_window);self.connect('size-allocate',self.update_game_size);self.connect('size-allocate',lambda *_:self.update_controller_hints(self))
@@ -26,7 +28,7 @@ class ShellMixin:
         self.floating_banners=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);self.floating_banners.set_halign(Gtk.Align.END);self.floating_banners.set_valign(Gtk.Align.END);self.floating_banners.set_margin_bottom(14);self.floating_banners.set_margin_start(24);self.floating_banners.set_margin_end(24)
         self.build_navigation(root)
         overlay=Gtk.Overlay();root.pack_start(overlay,True,True,0);self.pages=PageStack();self.pages.set_hexpand(True);self.pages.set_vexpand(True);self.pages.connect('notify::visible-child-name',self.page_changed);self.inline_workflows=[];self.workflow_stack=Gtk.Stack();self.workflow_stack.set_homogeneous(False);self.workflow_stack.connect('notify::visible-child',self.refresh_layout);self.workflow_stack.add_named(self.pages,'main');overlay.add(self.workflow_stack);overlay.add_overlay(self.floating_banners);overlay.set_overlay_pass_through(self.floating_banners,True);self.toast_widget=motion.Toast();overlay.add_overlay(self.toast_widget)
-        self.build_library_page();self.home_box=self.scrolled_page('home');self.validated_box=self.scrolled_page('validated');self.detail=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);self.detail.set_border_width(20);self.pages.add_named(self.detail,'detail');self.settings_box=self.scrolled_page('settings');self.updates_box=self.scrolled_page('updates');self.catalog_box=self.scrolled_page('catalog');self.requests_box=self.scrolled_page('requests');self.account_box=self.scrolled_page('account');self.add_box=self.scrolled_page('add');self.pending_box=self.scrolled_page('pending');self.tools_box=self.scrolled_page('tools');self.help_box=self.scrolled_page('help')
+        self.build_library_page();self.home_box=self.scrolled_page('home');self.validated_box=self.scrolled_page('validated');self.detail=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=12);self.detail.set_border_width(20);self.pages.add_named(self.detail,'detail');self.settings_box=self.scrolled_page('settings');self.sync_box=self.scrolled_page('sync');self.updates_box=self.scrolled_page('updates');self.catalog_box=self.scrolled_page('catalog');self.requests_box=self.scrolled_page('requests');self.account_box=self.scrolled_page('account');self.add_box=self.scrolled_page('add');self.pending_box=self.scrolled_page('pending');self.tools_box=self.scrolled_page('tools');self.help_box=self.scrolled_page('help')
         self.wizard_actions=Gtk.Box(spacing=8);self.wizard_actions.set_border_width(12);wizard_shell=Gtk.Box(orientation=Gtk.Orientation.VERTICAL);wizard_shell.pack_start(self.wizard_actions,False,False,0)
         self.wizard_box=Gtk.Stack();self.wizard_box.set_homogeneous(False);self.wizard_box.connect('notify::visible-child',self.refresh_layout);wizard_scroll=self.new_scroll();wizard_scroll.add(self.wizard_box);wizard_shell.pack_start(wizard_scroll,True,True,0);self.pages.add_named(wizard_shell,'welcome')
         footer=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=4);footer.set_margin_start(24);footer.set_margin_end(24);footer.set_margin_bottom(8);root.pack_end(footer,False,False,0)
@@ -122,16 +124,16 @@ class ShellMixin:
         from . import ui_theme;self.brand_icon=Gtk.Image.new_from_pixbuf(ui_theme.brand_pixbuf(self.asset('brand.png'),28,self.preferences.get('theme','dark')));bar.pack_start(self.brand_icon,False,False,4);brand=label('Deck Library','brand');brand.set_margin_end(12);self.brand_label=brand;bar.pack_start(brand,False,False,0)
         self.nav_buttons={};self.nav_icons=[];self.update_badge=label('','badge');self.update_badge.set_no_show_all(True);self.update_badge.set_valign(Gtk.Align.CENTER);self.update_badge.set_halign(Gtk.Align.CENTER)
         from .ui_components import ActionButton,styled
-        self.primary_nav=('Inicio','Biblioteca','Ports','Actualizaciones','Solicitudes','Herramientas','Ajustes')
+        self.primary_nav=('Inicio','Biblioteca','Ports','Sincronización','Ajustes')
         self.shell_menu=styled(Gtk.MenuButton(),'console-round','shell-menu')
         menu_body=Gtk.Box(spacing=6);menu_body.pack_start(Icon('more',18),False,False,0)
         self.shell_update_badge=label('','badge');self.shell_update_badge.set_no_show_all(True);self.shell_update_badge.hide();menu_body.pack_start(self.shell_update_badge,False,False,0)
         self.shell_menu.add(menu_body);self.shell_menu.set_tooltip_text('Más secciones');self.shell_menu.get_accessible().set_name('Más secciones')
         popover=Gtk.Popover.new(self.shell_menu);extras=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6);extras.set_border_width(12)
         self.shell_menu_scroll=self.new_scroll();self.shell_menu_scroll.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC);self.shell_menu_scroll.set_min_content_width(220);self.shell_menu_scroll.set_max_content_height(500);self.shell_menu_scroll.set_propagate_natural_height(True);self.shell_menu_scroll.add(extras);popover.add(self.shell_menu_scroll);self.shell_menu.set_popover(popover)
-        for name,callback in [('Inicio',lambda _:self.home_page()),('Biblioteca',lambda _:self.open_library()),('Ports',lambda _:self.catalog_page()),('Actualizaciones',lambda _:self.updates_page()),('Solicitudes',lambda _:self.requests_page()),('Herramientas',lambda _:self.tools_page()),('Ajustes',lambda _:self.settings_page()),('Verificados',lambda _:self.validated_page())]:
+        for name,callback in [('Inicio',lambda _:self.home_page()),('Biblioteca',lambda _:self.open_library()),('Ports',lambda _:self.catalog_page()),('Sincronización',lambda _:self.sync_page()),('Actualizaciones',lambda _:self.updates_page()),('Solicitudes',lambda _:self.requests_page()),('Herramientas',lambda _:self.tools_page()),('Ajustes',lambda _:self.settings_page()),('Verificados',lambda _:self.validated_page())]:
             control=button(name,lambda w,action=callback:self.navigate_from_game(action,w));control.get_style_context().add_class('nav');control.set_valign(Gtk.Align.CENTER);bar.pack_start(control,False,False,0);self.nav_buttons[name]=control
-            caption=control.get_child();control.remove(caption);content=Gtk.Box(spacing=7);icon=Icon({'Inicio':'grid','Biblioteca':'library','Verificados':'check','Ports':'controller','Actualizaciones':'download','Solicitudes':'community','Herramientas':'folder','Ajustes':'sliders'}[name],18);self.nav_icons.append(icon);content.pack_start(icon,False,False,0);content.pack_start(caption,False,False,0);control.add(content);control.get_accessible().set_name(name)
+            caption=control.get_child();control.remove(caption);content=Gtk.Box(spacing=7);icon=Icon({'Inicio':'grid','Biblioteca':'library','Verificados':'check','Ports':'controller','Sincronización':'download','Actualizaciones':'download','Solicitudes':'community','Herramientas':'folder','Ajustes':'sliders'}[name],18);self.nav_icons.append(icon);content.pack_start(icon,False,False,0);content.pack_start(caption,False,False,0);control.add(content);control.get_accessible().set_name(name)
             if name not in self.primary_nav:
                 bar.remove(control);extras.pack_start(control,False,False,0);control.connect('clicked',lambda _:popover.popdown())
             if name=='Actualizaciones':
@@ -207,7 +209,7 @@ class ShellMixin:
         self.account_box.show_all();self.pages.set_visible_child_name('account');self.refresh_layout()
         GLib.idle_add(lambda:(self.ensure_controller_focus(self),False)[1])
     def page_changed(self,*_):
-        page=self.pages.get_visible_child_name();active={'home':'Inicio','library':'Biblioteca','validated':'Verificados','detail':{'home':'Inicio','validated':'Verificados'}.get(getattr(self,'detail_origin','library'),'Biblioteca'),'add':'Ports','catalog':'Ports','updates':'Actualizaciones','requests':'Solicitudes','tools':'Herramientas','settings':'Ajustes','pending':'Actualizaciones'}.get(page)
+        page=self.pages.get_visible_child_name();active={'home':'Inicio','library':'Biblioteca','validated':'Verificados','detail':{'home':'Inicio','validated':'Verificados'}.get(getattr(self,'detail_origin','library'),'Biblioteca'),'add':'Ports','catalog':'Ports','updates':'Actualizaciones','requests':'Solicitudes','tools':'Herramientas','settings':'Ajustes','sync':'Sincronización','pending':'Actualizaciones'}.get(page)
         if page!='account' and getattr(self,'active_account_pane',None) is not None:
             self.active_account_pane.close();self.active_account_pane=None
         acc_style=self.account_button.get_style_context();acc_style.add_class('active') if page=='account' else acc_style.remove_class('active')
@@ -219,7 +221,7 @@ class ShellMixin:
     def build_library_page(self):
         from .gui_widgets import label,button
         page=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);page.set_border_width(14);self.pages.add_named(page,'library')
-        head=Gtk.Box(spacing=12);head.pack_start(label('Biblioteca','hero'),False,False,0);head.set_no_show_all(True);head.hide();page.pack_start(head,False,False,0)
+        head=Gtk.Box(spacing=12);head.get_style_context().add_class('library-heading');head.pack_start(label('Biblioteca','hero'),False,False,0);page.pack_start(head,False,False,0)
         toolbar=Gtk.Box(spacing=10);toolbar.get_style_context().add_class('page-toolbar');self.search=Gtk.SearchEntry();self.search.set_placeholder_text('Buscar juegos · X: teclado');self.bind_search_keyboard(self.search);self.search.set_width_chars(16);self.search.set_hexpand(True);self.search.connect('search-changed',lambda _:self.render());toolbar.pack_start(self.search,True,True,0);self.library_count=label('','meta');self.library_count.get_style_context().add_class('library-count');toolbar.pack_start(self.library_count,False,False,4);self.filter_toggle=button('Vista y filtros',self.toggle_library_filters);toolbar.pack_end(self.filter_toggle,False,False,0);page.pack_start(toolbar,False,False,0)
         filters=Gtk.Box(spacing=8);self.platform_picker=Dropdown();self.platform_picker.get_accessible().set_name('Plataforma');self.platform_picker.append('all','Todas las plataformas');self.platform_picker.set_active_id('all');self.platform_picker.connect('changed',self.filter_changed);filters.pack_start(self.platform_picker,False,False,0)
         self.type_picker=Dropdown();self.type_picker.get_accessible().set_name('Tipo de juego');self.type_picker.append('all','Todos los tipos')
@@ -390,7 +392,9 @@ class ShellMixin:
         self.pin_page_header(self.settings_box,heading)
         from .ui_components import SettingsRow
         groups=[('General',[('Actualizaciones automáticas','Búsqueda, instalación de versiones y valoraciones de la comunidad.','Configurar','download',self.update_settings_page),('Carátulas y apariencia','Proveedor de imágenes, tema, tamaño de la interfaz, idioma y animaciones.','Configurar','image',lambda _:self.appearance_dialog())]),
-                ('Biblioteca',[('Instalaciones y carpetas','Emuladores y carpetas de juegos.','Elegir carpetas','folder',lambda _:self.installation_dialog())]),
+                ('Biblioteca',[('Instalaciones y carpetas','Emuladores y carpetas de juegos.','Elegir carpetas','folder',lambda _:self.installation_dialog()),
+                               ('Sincronización con Deckstop','Bibliotecas, guardados y ajustes en la red local.','Sincronización','download',self.sync_page),
+                               ('Importar desde una carpeta','Abrir un paquete de transferencia guardado.','Importar desde PC','folder',self.import_pc_transfer)]),
                 ('Mantenimiento',[('Configuración inicial','Volver a detectar instalaciones.','Iniciar asistente','plus',lambda _:self.start_wizard())])]
         for heading,rows in groups:
             self.settings_box.pack_start(label(heading,'eyebrow'),False,False,0)
@@ -399,6 +403,101 @@ class ShellMixin:
         if self.version_label.get_parent() is not None:self.version_label.get_parent().remove(self.version_label)
         self.settings_box.pack_start(self.version_label,False,False,0)
         self.settings_box.show_all();self.pages.set_visible_child_name('settings')
+    def receive_pc_transfer(self,_):
+        from .lan_transfer import Receiver
+        from .gui_widgets import label
+        from .i18n import translate
+        if getattr(self,'port_busy',False):
+            self.toast('Ya hay una instalación en curso.');return
+        dialog=InlineDialog(title='Recibir por red',transient_for=self)
+        dialog.add_button('Cerrar',Gtk.ResponseType.CLOSE)
+        body=dialog.get_content_area()
+        self.port_busy=True
+        bar=Gtk.ProgressBar();bar.set_show_text(True);bar.set_text(translate('Esperando el envío…'))
+        alive=True
+        def progress(done,total):
+            if alive:
+                bar.set_fraction(done/total)
+                bar.set_text(f'{done/1024**3:.1f} / {total/1024**3:.1f} GiB')
+            return False
+        def stop(*_):
+            nonlocal alive
+            if alive:
+                alive=False
+                def close_receiver():
+                    receiver.close()
+                    GLib.idle_add(release_gui)
+                threading.Thread(target=close_receiver,daemon=True).start()
+        def release_gui():
+            self.port_busy=False
+            return False
+        def complete(entry):
+            if alive and not self.ui_closed:
+                dialog.destroy()
+                self.entries=self.store.load()
+                self.library_dirty=True
+                self.refresh_platforms()
+                self.toast('Port importado')
+                self.show_detail(entry)
+            return False
+        try:
+            receiver=Receiver(self.store,progress=lambda done,total:GLib.idle_add(progress,done,total),
+                              completed=lambda entry:GLib.idle_add(complete,entry)).start()
+        except (ValueError,OSError) as error:
+            self.port_busy=False
+            dialog.destroy()
+            self.message('No se pudo recibir por red',str(error))
+            return
+        body.pack_start(label('Ingresar estos datos en Deckstop para recibir una transferencia.','muted'),False,False,4)
+        for title,value in (('Dirección de la Deck',receiver.endpoint),('Código de vinculación',receiver.code)):
+            body.pack_start(label(title,'title'),False,False,0)
+            field=Gtk.Entry();field.set_text(value);field.set_editable(False);field.get_accessible().set_name(translate(title))
+            body.pack_start(field,False,False,4)
+        body.pack_start(bar,False,False,10)
+        def expiry():
+            if not alive:return False
+            if receiver.closed.is_set():
+                dialog.destroy()
+                self.toast('El código venció. Abrir Recibir por red para generar otro.')
+                return False
+            return True
+        GLib.timeout_add_seconds(2,expiry)
+        dialog.connect('response',lambda *_:dialog.destroy())
+        dialog.connect('destroy',stop)
+        dialog._mount()
+    def import_pc_transfer(self,_):
+        from .pc_transfer import import_bundle
+        from .i18n import translate
+        if getattr(self,'port_busy',False):
+            self.toast('Ya hay una instalación en curso.');return
+        manifest=self.pick_file('Elegir un paquete de transferencia',patterns=('deck-library-transfer.json',),filter_name='Paquete de Deck Library')
+        if not manifest:return
+        self.port_busy=True
+        dialog=InlineDialog(title='Importando desde PC…',transient_for=self)
+        dialog.set_deletable(False)
+        bar=Gtk.ProgressBar();bar.set_show_text(True);bar.set_text(translate('Comprobando archivos…'))
+        dialog.get_content_area().pack_start(bar,False,False,8)
+        dialog._mount()
+        def progress(done,total):
+            bar.set_fraction(done/total)
+            bar.set_text(f'{done/1024**3:.1f} / {total/1024**3:.1f} GiB')
+            return False
+        def complete(entry,error):
+            self.port_busy=False
+            if self.ui_closed:return False
+            dialog.destroy()
+            if error:self.message('No se pudo importar desde PC',error);return False
+            self.entries=self.store.load()
+            self.library_dirty=True
+            self.refresh_platforms()
+            self.toast('Port importado')
+            self.show_detail(entry)
+            return False
+        def work():
+            try:entry=import_bundle(manifest,self.store,lambda done,total:GLib.idle_add(progress,done,total))
+            except Exception as error:GLib.idle_add(complete,None,str(error))
+            else:GLib.idle_add(complete,entry,None)
+        threading.Thread(target=work,daemon=True).start()
     def appearance_dialog(self):
         from .gui_widgets import label,button
         dialog=InlineDialog(title='Carátulas y apariencia',transient_for=self,modal=True);dialog.set_default_size(760,600);dialog.add_buttons('Cancelar',Gtk.ResponseType.CANCEL,'Guardar',Gtk.ResponseType.OK)

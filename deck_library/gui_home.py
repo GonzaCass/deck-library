@@ -27,7 +27,7 @@ class HomeMixin:
         styled(box,'console-home');entries=self.shown_entries()[0];played=history.load(self.store)
         entries=sorted(entries,key=lambda e:(-played.get(e.id,0),e.name.casefold()))
         self.home_entries={e.id:e for e in entries};self.home_targets={};self.home_entry=None
-        hero=Gtk.Overlay();self.home_hero=hero;self.home_backdrop=ConsoleBackdrop();hero.add(self.home_backdrop)
+        hero=styled(Gtk.Overlay(),'featured-surface');hero.set_margin_start(18);hero.set_margin_end(18);hero.set_margin_top(12);self.home_hero=hero;self.home_backdrop=ConsoleBackdrop();hero.add(self.home_backdrop)
         content=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10);self.home_hero_content=content
         content.set_margin_start(30);content.set_margin_end(30);content.set_margin_top(20);content.set_margin_bottom(18)
         content.set_valign(Gtk.Align.CENTER);hero.add_overlay(content)
@@ -45,7 +45,7 @@ class HomeMixin:
         self.home_favorite=styled(ActionButton('','star',lambda _:self.favorite_home_game()),'console-round')
         self.home_favorite.home_role='favorite';self.home_actions.pack_start(self.home_favorite,False,False,0)
         box.pack_start(hero,False,False,0)
-        section=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=8);section.set_margin_start(28);section.set_margin_end(28);section.set_margin_top(6)
+        section=styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=10),'collection-rail');section.set_margin_start(28);section.set_margin_end(28);section.set_margin_top(6)
         heading=Gtk.Box(spacing=14);heading.pack_start(text('Mis juegos','section-title'),False,False,0)
         heading.pack_start(text(f'{len(entries)} juegos · por último jugado','meta'),True,True,0);section.pack_start(heading,False,False,0)
         self.home_rail=self.new_scroll();self.home_rail.set_policy(Gtk.PolicyType.AUTOMATIC,Gtk.PolicyType.NEVER)
@@ -77,7 +77,7 @@ class HomeMixin:
         actions=Gtk.Box(spacing=10)
         try:actions.pack_start(text(f'{shutil.disk_usage(pathlib.Path.home()).free/(1024**3):.1f} GiB libres','meta'),False,False,0)
         except OSError:pass
-        bar.pack_end(actions,False,False,0);utility.pack_start(bar,False,False,0);box.pack_end(utility,False,False,0)
+        actions.pack_start(ActionButton('Sincronización','download',self.sync_page,'quiet'),False,False,0);bar.pack_end(actions,False,False,0);utility.pack_start(bar,False,False,0);box.pack_end(utility,False,False,0)
         chosen=self.home_entries.get(selected_id) or next(iter(entries),None)
         if chosen:self.feature_home_game(chosen)
         else:
@@ -106,7 +106,7 @@ class HomeMixin:
         chars=26 if compact else 34
         if self.home_title.get_max_width_chars()!=chars:self.home_title.set_max_width_chars(chars)
         natural=self.home_hero_content.get_preferred_height_for_width(max(300,width-60))[1]+38
-        hero_height=max(290 if height<=820 else 330,natural)
+        hero_height=max(258 if height<=820 else 332,natural)
         if self.home_hero.get_size_request().height!=hero_height:self.home_hero.set_size_request(-1,hero_height)
 
     def feature_home_game(self,entry):

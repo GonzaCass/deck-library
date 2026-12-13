@@ -424,6 +424,25 @@ button.disclosure { border-radius:8px; }
 .pointer-input combobox.controller-focus button,.pointer-input combobox:focus button,.pointer-input expander:focus {
     outline:0; box-shadow:none;
 }
+
+/* Handheld workspace: shared surfaces, grouped navigation and explicit focus. */
+.app-header { background:@surface; border-bottom:1px solid @line; padding:8px 16px; }
+.deck-density .app-header { padding:6px 12px; }
+.app-header button.nav { min-height:32px; border:1px solid transparent; border-radius:9px; padding:6px 10px; }
+.app-header button.nav.active { background:@accent_bg; border:1px solid @accent; box-shadow:none; }
+.app-header button.nav.active label,.app-header button.nav.active drawingarea { color:@accent_soft; }
+.app-header button.nav:focus,.app-header button.nav.controller-focus { box-shadow:0 0 0 2px @focus_ring; }
+label.console-title { font-family:"Space Grotesk","Noto Sans",sans-serif; letter-spacing:-1px; }
+.featured-surface { background:@surface; border:1px solid @line; border-radius:18px; }
+.collection-rail { padding-top:8px; }
+.collection-rail button.console-card { border-radius:12px; }
+.console-utility { border-top:1px solid @line; padding-top:9px; }
+.library-heading { padding:5px 8px; }
+.library-heading label.hero { font-family:"Space Grotesk","Noto Sans",sans-serif; font-size:30px; }
+.page-toolbar { background:@surface; border:1px solid @line; border-radius:12px; padding:7px; }
+.deckstop-heading { background:@surface; border:1px solid @line; border-radius:14px; padding:16px; }
+.remote-game-row { background:@raised; border:1px solid @line; border-radius:9px; padding:9px 10px; }
+
 '''
 
 SCALES={'normal':1.0,'large':1.15,'xlarge':1.3}

@@ -9,10 +9,14 @@ def main():
     parser=argparse.ArgumentParser(description=i18n.translate('Deck Library — ports y juegos emulados, juntos en Steam'))
     parser.add_argument('--gaming',action='store_true',help=i18n.translate('Abrir a pantalla completa desde Steam'))
     sub=parser.add_subparsers(dest='action')
-    for name in ('scan','sync','launch','check'):
+    for name in ('scan','sync','launch','check','import-pc','receive-pc'):
         p=sub.add_parser(name)
         if name in ('launch','check'):p.add_argument('id')
         p.add_argument('--data-dir')
+        if name=='import-pc':p.add_argument('manifest')
+        if name=='receive-pc':
+            p.add_argument('--host')
+            p.add_argument('--persistent',action='store_true')
         if name=='sync':
             p.add_argument('--no-wait',action='store_true')
             p.add_argument('--before-steam',action='store_true')
@@ -23,6 +27,21 @@ def main():
         from deck_library.gui import run
         run();return 0
     store=Store(args.data_dir)
+    if args.action=='receive-pc':
+        import threading
+        from deck_library.lan_transfer import Receiver
+        done=threading.Event()
+        receiver=Receiver(store,host=args.host,persistent=args.persistent,
+                          completed=lambda _:None if args.persistent else done.set()).start()
+        print(json.dumps({'address':receiver.endpoint,'code':receiver.open_pairing() if args.persistent else receiver.code}),flush=True)
+        try:
+            while not done.wait(.5) and not receiver.closed.is_set():pass
+        finally:receiver.close()
+        return int(not done.is_set())
+    if args.action=='import-pc':
+        from deck_library.pc_transfer import import_bundle
+        entry=import_bundle(args.manifest,store)
+        print(json.dumps(entry.to_dict(),ensure_ascii=False));return 0
     if args.action=='scan':
         from deck_library.discovery import scan
         print(json.dumps([e.to_dict() for e in scan()],indent=2,ensure_ascii=False));return 0
@@ -45,8 +64,10 @@ def main():
         issues,log=diagnostics(entry,store);print(json.dumps({'issues':issues,'log':log},ensure_ascii=False,indent=2));return int(bool(issues))
     from deck_library.runtime import launch
     from deck_library import history
+    from deck_library import deck_game_import,deck_game_sync
+    entry=deck_game_import.launch_entry(store,entry)
     history.record(store,entry.id)
-    return launch(entry,store)
+    return deck_game_sync.launch(entry,store,launch)
 
 if __name__=='__main__':
     try:sys.exit(main())

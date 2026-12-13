@@ -53,7 +53,7 @@ def available_emulators(home=None,preferences=None):
         elif launcher.is_file():command=[str(launcher)]
         elif images:command=[str(images[0])]
         elif binary:command=[binary]
-        elif (home/'.var/app'/app_id).is_dir():command=['/usr/bin/flatpak','run',app_id]
+        elif app_id and (home/'.var/app'/app_id).is_dir():command=['/usr/bin/flatpak','run',app_id]
         else:continue
         result[slug]={'name':('Eden' if slug=='eden' else label),'command':command,'flags':list(flags)}
     return result
