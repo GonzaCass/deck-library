@@ -232,6 +232,7 @@ const FALLBACK_STATE: AppState = {
 
 function CoverGraphic({ game, focused }: { game: GameItem; focused?: boolean }) {
   const [failed, setFailed] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(true);
   const src = coverSrc(game);
   const accent = accentFor(game.platform, game.accent);
   return (
@@ -243,7 +244,23 @@ function CoverGraphic({ game, focused }: { game: GameItem; focused?: boolean }) 
         </span>
       )}
       {src && !failed ? (
-        <img className="cover-img" src={src} alt={game.name} onError={() => setFailed(true)} />
+        <>
+          {!isPortrait && <img className="cover-img-bg" src={src} alt="" aria-hidden="true" />}
+          <img
+            className={`cover-img ${isPortrait ? 'portrait' : ''}`}
+            src={src}
+            alt={game.name}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalWidth && img.naturalHeight) {
+                const ratio = img.naturalWidth / img.naturalHeight;
+                // Portrait box arts (~0.62–0.78) fill cleanly; square/wide covers (PS1/N64/Steam banners) stay uncropped over blurred fill
+                setIsPortrait(ratio >= 0.54 && ratio <= 0.82);
+              }
+            }}
+            onError={() => setFailed(true)}
+          />
+        </>
       ) : (
         <div className="cover-art-fallback">
           <span className="cover-monogram">{monogram(game.name)}</span>
@@ -350,6 +367,7 @@ export default function App() {
   );
 
   const focusedGame = selectedGame || filteredLibrary[focusedIndex] || state.library[0];
+  const focusedCover = focusedGame ? coverSrc(focusedGame) : undefined;
   const ambientColor = focusedGame ? accentFor(focusedGame.platform, focusedGame.accent) : '#ff2e63';
 
   const switchTab = useCallback((next: TabId) => {
@@ -470,6 +488,13 @@ export default function App() {
       data-animations={prefs.animations ? 'true' : 'false'}
       style={{ ['--ambient' as string]: ambientColor }}
     >
+      {focusedCover && (
+        <div
+          className="ambient-cover-blur"
+          style={{ backgroundImage: `url("${focusedCover}")` }}
+          aria-hidden="true"
+        />
+      )}
       {/* TOP BAR */}
       {!selectedGame ? (
         <header className="top-bar">

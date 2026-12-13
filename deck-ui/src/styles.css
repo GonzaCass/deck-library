@@ -19,8 +19,8 @@
   --ambient: #ff2e63;
   --spring: cubic-bezier(0.22, 1.15, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --font-display: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
-  --font-body: 'Inter', 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
+  --font-body: 'Manrope Variable', 'Manrope', system-ui, sans-serif;
 }
 
 [data-theme='light'] {
@@ -69,10 +69,29 @@ body,
   height: 100%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 64% 58% at 28% 22%, color-mix(in srgb, var(--ambient) 22%, transparent), transparent 65%),
-    radial-gradient(ellipse 52% 48% at 80% 14%, rgba(56, 189, 248, 0.12), transparent 62%),
+    radial-gradient(ellipse 68% 60% at 28% 22%, color-mix(in srgb, var(--ambient) 28%, transparent), transparent 64%),
+    radial-gradient(ellipse 52% 48% at 80% 14%, rgba(56, 189, 248, 0.14), transparent 62%),
     linear-gradient(180deg, var(--bg), var(--bg-deep));
   transition: background 380ms var(--ease-out);
+}
+
+/* Full-bleed atmospheric blurred cover art behind Library & Detail views */
+.ambient-cover-blur {
+  position: absolute;
+  inset: -40px;
+  z-index: 0;
+  pointer-events: none;
+  background-size: cover;
+  background-position: center;
+  filter: blur(58px) saturate(1.65) brightness(0.36);
+  transform: scale(1.16);
+  opacity: 0.72;
+  transition: background-image 360ms ease, opacity 360ms ease;
+}
+
+[data-theme='light'] .ambient-cover-blur {
+  filter: blur(64px) saturate(1.25) brightness(1.15);
+  opacity: 0.24;
 }
 
 /* Subtle architectural dot grid matching Nano Banana mockup */
@@ -260,7 +279,7 @@ body,
   z-index: 5;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 8px 28px 24px;
+  padding: 12px 28px 28px;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
@@ -347,8 +366,8 @@ body,
 .cover-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(198px, 1fr));
-  gap: 20px;
-  padding-bottom: 18px;
+  gap: 22px;
+  padding: 12px 4px 26px;
 }
 
 .game-card {
@@ -385,30 +404,49 @@ body,
   border-radius: 16px;
   overflow: hidden;
   background: linear-gradient(155deg, color-mix(in srgb, var(--card-accent) 42%, #131a2c), #0b0f1b 78%);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.42);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.46);
   transition: transform 240ms var(--spring), border-color 180ms ease, box-shadow 260ms ease;
 }
 
 .game-card:hover .cover-frame,
 .game-card.focused .cover-frame {
-  transform: translateY(-7px) scale(1.035);
-  border-color: var(--card-accent);
+  transform: translateY(-8px) scale(1.04);
+  border: 3px solid var(--card-accent);
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--card-accent) 45%, transparent),
-    0 18px 38px rgba(0, 0, 0, 0.62),
-    0 0 34px color-mix(in srgb, var(--card-accent) 48%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--card-accent) 42%, transparent),
+    0 20px 44px rgba(0, 0, 0, 0.72),
+    0 0 42px color-mix(in srgb, var(--card-accent) 68%, transparent);
 }
 
 .game-card:active .cover-frame {
   transform: translateY(-2px) scale(0.975);
 }
 
+/* Blurred ambient fill behind square/wide covers so NO cover art is ever cropped or shifted */
+.cover-img-bg {
+  position: absolute;
+  inset: -14px;
+  width: calc(100% + 28px);
+  height: calc(100% + 28px);
+  object-fit: cover;
+  filter: blur(18px) saturate(1.45) brightness(0.58);
+  transform: scale(1.08);
+  pointer-events: none;
+}
+
 .cover-img {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
+}
+
+.cover-img.portrait {
+  object-fit: cover;
 }
 
 .cover-art-fallback {

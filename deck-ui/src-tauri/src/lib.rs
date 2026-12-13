@@ -61,6 +61,11 @@ fn spawn_python_bridge() -> Option<(BridgeInfo, Child)> {
         .arg("bridge")
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    if let Ok(data_dir) = std::env::var("DECK_LIBRARY_DATA_DIR") {
+        if !data_dir.trim().is_empty() {
+            cmd.arg("--data-dir").arg(data_dir);
+        }
+    }
     if std::env::var("DECK_LIBRARY_DEMO").ok().as_deref() == Some("1") {
         cmd.arg("--demo");
     }
