@@ -247,6 +247,18 @@ fn open_external(url: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+fn quit_app(app_handle: tauri::AppHandle) {
+    if let Some(st) = app_handle.try_state::<BridgeState>() {
+        if let Ok(mut guard) = st.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+            }
+        }
+    }
+    app_handle.exit(0);
+}
+
 pub fn run() {
     let (info, child) = match spawn_python_bridge() {
         Some((i, c)) => (Some(i), Some(c)),
@@ -263,7 +275,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             bridge_info,
             system_status,
-            open_external
+            open_external,
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Deck Library Tauri application");

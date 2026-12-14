@@ -1393,6 +1393,40 @@ body,
   margin-bottom: 4px;
 }
 
+.cover-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
+}
+
+.cover-candidate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(10, 14, 24, 0.72);
+  color: var(--dim);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.cover-candidate-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-cyan);
+  color: var(--text);
+}
+
+.cover-candidate-card img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
 .stat-tile span {
   font-size: 0.76rem;
   color: var(--dim);

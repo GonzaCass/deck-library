@@ -627,17 +627,194 @@ class BridgeState:
         entries = self.store.load()
         if self.demo:
             return self.demo_items
+        hidden_ids: set[str] = set()
         try:
             from . import library_view
             cfg = load_app_settings(self.store)
             prefer_ports = bool(cfg.get('prefer_ports', True))
             exclusions = tuple(cfg.get('association_exclusions') or ())
+            hidden_ids = {str(x) for x in (cfg.get('hidden_entries') or [])}
             entries, _ = library_view.visible_entries(entries, prefer_ports=prefer_ports, association_exclusions=exclusions)
         except Exception:
             entries = [e for e in entries if not (e.metadata or {}).get('library_app')]
+        if hidden_ids:
+            entries = [e for e in entries if e.id not in hidden_ids]
         favs = self._favorites()
         profs = self._profiles()
         return [_entry_to_ui(e, favs, profs) for e in entries]
+
+    def hidden_games(self) -> list[dict]:
+        try:
+            cfg = load_app_settings(self.store)
+            hidden_ids = {str(x) for x in (cfg.get('hidden_entries') or [])}
+        except Exception:
+            return []
+        if not hidden_ids:
+            return []
+        return [
+            {'id': e.id, 'name': e.name, 'platform': e.platform or 'Linux', 'kind': e.kind or 'game'}
+            for e in self.store.load()
+            if e.id in hidden_ids
+        ]
+
+    def set_game_hidden(self, game_id: str, hidden: bool) -> dict:
+        from . import game_removal
+        updated = game_removal.set_hidden(game_id, bool(hidden), self.store)
+        return {'id': game_id, 'hidden': bool(hidden), 'hidden_count': len(updated), 'library': self.library()}
+
+    def _applied_preset_record(self, game_id: str) -> dict | None:
+        p = self.store.root / 'applied-presets' / f'{game_id}.json'
+        if not p.is_file():
+            return None
+        try:
+            return json.loads(p.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+
+    def game_detail(self, game_id: str) -> dict:
+        entry = next((e for e in self.store.load() if e.id == game_id), None)
+        if entry is None:
+            raise KeyError(game_id)
+        from . import presets
+        adapter = presets.adapter_for(entry)
+        applied_rec = self._applied_preset_record(entry.id) or {}
+        applied_id = str(applied_rec.get('preset') or '')
+        can_restore = bool(applied_rec.get('backup') and pathlib.Path(applied_rec['backup']).is_dir())
+        preset_rows: list[dict] = []
+        try:
+            recs = presets.recommended(entry, self.store) or []
+        except Exception:
+            recs = []
+        for p in recs:
+            if not isinstance(p, dict) or not p.get('id'):
+                continue
+            auto = presets.automatic(p) if hasattr(presets, 'automatic') else bool(p.get('settings'))
+            changes_count = 0
+            target_path = ''
+            preview_err = ''
+            if auto:
+                try:
+                    tpath, ch = presets.preview(entry, p)
+                    target_path = str(tpath)
+                    changes_count = len(ch)
+                except Exception as exc:
+                    preview_err = str(exc)
+            preset_rows.append({
+                'id': p['id'],
+                'name': p.get('name') or p['id'],
+                'objective': p.get('objective') or '',
+                'notes': p.get('notes') or '',
+                'instructions': p.get('instructions') or '',
+                'automatic': bool(auto),
+                'status': (p.get('tested') or {}).get('status') or '',
+                'changes_count': changes_count,
+                'target_path': target_path,
+                'preview_error': preview_err,
+                'applied': p['id'] == applied_id,
+            })
+
+        diagnostics: list[dict] = []
+        src = getattr(entry, 'source', '') or ''
+        if src:
+            exists = pathlib.Path(src).exists()
+            diagnostics.append({'ok': exists, 'text': f'Archivo origen: {src}' if exists else f'No se encuentra: {src}'})
+        cmd = getattr(entry, 'command', []) or []
+        if cmd:
+            exe = cmd[0]
+            exe_ok = pathlib.Path(exe).exists() if str(exe).startswith('/') else True
+            diagnostics.append({'ok': exe_ok, 'text': f'Lanzador: {exe}'})
+        diagnostics.append({'ok': True, 'text': f'Adaptador de ajustes: {adapter}'})
+        diagnostics.append({'ok': bool((entry.metadata or {}).get('steam_appid')), 'text': 'En Steam' if (entry.metadata or {}).get('steam_appid') else 'Aún no agregado a Steam'})
+
+        return {
+            'id': entry.id,
+            'name': entry.name,
+            'adapter': adapter,
+            'source': src,
+            'cwd': getattr(entry, 'cwd', '') or '',
+            'applied_preset_id': applied_id,
+            'can_restore': can_restore,
+            'presets': preset_rows,
+            'diagnostics': diagnostics,
+        }
+
+    def apply_preset(self, game_id: str, preset_id: str) -> dict:
+        with self.lock:
+            entry = next((e for e in self.store.load() if e.id == game_id), None)
+            if entry is None:
+                raise KeyError(game_id)
+            from . import presets
+            candidates = list(presets.recommended(entry, self.store) or []) + list(presets.catalog(self.store) or [])
+            chosen = next((p for p in candidates if isinstance(p, dict) and p.get('id') == preset_id), None)
+            if chosen is None:
+                raise ValueError('No se encontró el perfil seleccionado.')
+            result = presets.apply(entry, chosen, self.store)
+            return {
+                'applied': True,
+                'preset_id': chosen['id'],
+                'preset_name': chosen.get('name') or chosen['id'],
+                'changes': int(result.get('changes', 0)),
+                'backup': str(result.get('backup', '')),
+            }
+
+    def restore_preset(self, game_id: str) -> dict:
+        with self.lock:
+            entry = next((e for e in self.store.load() if e.id == game_id), None)
+            if entry is None:
+                raise KeyError(game_id)
+            from . import presets
+            backup = presets.restore(entry, self.store)
+            return {'restored': True, 'backup': str(backup)}
+
+    def search_covers(self, game_id: str) -> dict:
+        entry = next((e for e in self.store.load() if e.id == game_id), None)
+        if entry is None:
+            raise KeyError(game_id)
+        from . import cover_provider
+        prefs = load_app_settings(self.store)
+        title = cover_provider.title_for(entry)
+        rows = cover_provider.search(title, {**prefs, '_artwork_platform': entry.platform}, merge=True)
+        clean = [
+            {
+                'title': str(r.get('title') or title),
+                'url': str(r.get('url') or ''),
+                'provider': str(r.get('provider') or ''),
+                'page': str(r.get('page') or ''),
+            }
+            for r in (rows or [])[:12]
+            if r.get('url')
+        ]
+        return {'query': title, 'items': clean}
+
+    def set_cover(self, game_id: str, url: str, provider: str = '', page: str = '') -> dict:
+        with self.lock:
+            entries = self.store.load()
+            entry = next((e for e in entries if e.id == game_id), None)
+            if entry is None:
+                raise KeyError(game_id)
+            from . import cover_provider
+            local_path = cover_provider.download({'url': url, 'provider': provider, 'page': page}, self.store)
+            entry.cover = str(local_path)
+            if provider or page:
+                entry.metadata['artwork'] = {'provider': provider, 'page': page}
+            self.store.save(entries)
+            return {'id': entry.id, 'cover_path': str(local_path)}
+
+    def open_folder(self, game_id: str) -> dict:
+        entry = next((e for e in self.store.load() if e.id == game_id), None)
+        if entry is None:
+            raise KeyError(game_id)
+        folder = None
+        for cand in (getattr(entry, 'cwd', ''), str(pathlib.Path(entry.source).parent) if getattr(entry, 'source', '') else ''):
+            if cand and pathlib.Path(cand).is_dir():
+                folder = cand
+                break
+        if not folder:
+            raise ValueError('No se encontró una carpeta local para este juego.')
+        env = dict(os.environ)
+        env.pop('LD_LIBRARY_PATH', None)
+        subprocess.Popen(['xdg-open', folder], env=env, start_new_session=True)
+        return {'opened': True, 'folder': folder}
 
     def toggle_favorite(self, game_id: str) -> dict:
         with self.lock:
@@ -783,14 +960,27 @@ class BridgeState:
         self.updates_cache = {'raw': raw, 'items': items}
         return {'count': len(items), 'items': items}
 
+    def set_ui_mode(self, mode: str, relaunch: bool = True) -> dict:
+        clean_mode = 'legacy' if str(mode).strip().lower() in ('legacy', 'gtk', 'classic') else 'modern'
+        cfg = load_app_settings(self.store)
+        cfg['ui_mode'] = clean_mode
+        save_app_settings(cfg, self.store)
+        if relaunch:
+            installed = pathlib.Path.home() / 'Applications/DeckLibrary/launch.sh'
+            launcher = installed if installed.is_file() else self.repo_root / 'launch.sh'
+            env = dict(os.environ)
+            env['DECK_LIBRARY_UI_MODE'] = clean_mode
+            if clean_mode == 'legacy':
+                env['DECK_LIBRARY_GTK'] = '1'
+                if env.get('DISPLAY'):
+                    env.setdefault('GDK_BACKEND', 'x11')
+            else:
+                env.pop('DECK_LIBRARY_GTK', None)
+            subprocess.Popen([str(launcher)], env=env, start_new_session=True)
+        return {'ui_mode': clean_mode, 'relaunched': bool(relaunch)}
+
     def open_classic_gtk(self) -> dict:
-        app_py = self.repo_root / 'app.py'
-        env = dict(os.environ)
-        env['DECK_LIBRARY_GTK'] = '1'
-        if env.get('DISPLAY'):
-            env.setdefault('GDK_BACKEND', 'x11')
-        subprocess.Popen([sys.executable, str(app_py)], env=env, start_new_session=True)
-        return {'opened': True}
+        return self.set_ui_mode('legacy', relaunch=True)
 
     def sync_status(self) -> dict:
         peer_file = self.store.root / 'deckstop-link' / 'peer.json'
@@ -949,6 +1139,25 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 with state.lock:
                     self._send(200, {'jobs': list(state.jobs.values())})
                 return
+            if parsed.path == '/api/hidden':
+                self._send(200, {'items': state.hidden_games()})
+                return
+            parts = [p for p in parsed.path.split('/') if p]
+            if len(parts) == 4 and parts[0] == 'api' and parts[1] == 'game':
+                game_id, sub = parts[2], parts[3]
+                try:
+                    if sub == 'detail':
+                        self._send(200, state.game_detail(game_id))
+                        return
+                    if sub == 'covers':
+                        self._send(200, state.search_covers(game_id))
+                        return
+                except KeyError:
+                    self._send(404, {'error': 'Not found'})
+                    return
+                except Exception as exc:
+                    self._send(400, {'error': str(exc)})
+                    return
             if parsed.path == '/api/catalog':
                 q = (qs.get('q', [''])[0] or '').strip().lower()
                 plat = (qs.get('platform', [''])[0] or '').strip()
@@ -1046,7 +1255,13 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 if parsed.path == '/api/open-classic':
                     self._send(200, state.open_classic_gtk())
                     return
+                if parsed.path == '/api/ui-mode':
+                    self._send(200, state.set_ui_mode(str(body.get('mode', 'legacy')), bool(body.get('relaunch', True))))
+                    return
                 parts = [p for p in parsed.path.split('/') if p]
+                if len(parts) == 5 and parts[0] == 'api' and parts[1] == 'game' and parts[3] == 'preset' and parts[4] == 'restore':
+                    self._send(200, state.restore_preset(parts[2]))
+                    return
                 if len(parts) == 4 and parts[0] == 'api' and parts[1] == 'game':
                     game_id, action = parts[2], parts[3]
                     if action == 'favorite':
@@ -1054,6 +1269,18 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                         return
                     if action == 'profile':
                         self._send(200, state.set_profile(game_id, str(body.get('profile', 'balanced'))))
+                        return
+                    if action == 'preset':
+                        self._send(200, state.apply_preset(game_id, str(body.get('preset_id', ''))))
+                        return
+                    if action == 'cover':
+                        self._send(200, state.set_cover(game_id, str(body.get('url', '')), str(body.get('provider', '')), str(body.get('page', ''))))
+                        return
+                    if action == 'open-folder':
+                        self._send(200, state.open_folder(game_id))
+                        return
+                    if action == 'hide':
+                        self._send(200, state.set_game_hidden(game_id, bool(body.get('hidden', True))))
                         return
                     if action == 'play':
                         self._send(200, state.launch_game(game_id))

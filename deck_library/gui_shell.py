@@ -143,6 +143,7 @@ class ShellMixin(SyncMixin):
         bar.remove(self.steam_library_button);extras.pack_start(self.steam_library_button,False,False,0);self.steam_library_button.get_style_context().add_class('primary');self.steam_library_button.connect('clicked',lambda _:popover.popdown())
         from .ui_components import ActionButton
         help_button=ActionButton('Ayuda','file',self.help_page,'quiet');self.help_button=help_button;extras.pack_start(help_button,False,False,0);help_button.connect('clicked',lambda _:popover.popdown())
+        modern_button=ActionButton('Usar tema moderno','sliders',self.switch_to_modern_ui,'quiet');self.modern_ui_button=modern_button;extras.pack_start(modern_button,False,False,0);modern_button.connect('clicked',lambda _:popover.popdown())
         account_button=ActionButton('Cuenta','community',lambda w:self.navigate_from_game(lambda _:self.account_page(),w),'quiet');account_button.get_style_context().add_class('nav');account_button.set_valign(Gtk.Align.CENTER);self.account_button=account_button;self.nav_icons.append(account_button.icon);bar.pack_start(account_button,False,False,0);self.refresh_account_button()
         pending_btn=styled(ActionButton('Steam','steam',lambda _:self.navigate_from_game(lambda _:self.pending_details()),'quiet'),'steam-pending-btn')
         pending_btn.set_valign(Gtk.Align.CENTER);pending_btn.set_tooltip_text('Cambios pendientes en Steam');pending_btn.get_accessible().set_name('Cambios pendientes en Steam')
@@ -391,7 +392,7 @@ class ShellMixin(SyncMixin):
         heading=label('Ajustes','hero');heading.set_no_show_all(True);heading.hide()
         self.pin_page_header(self.settings_box,heading)
         from .ui_components import SettingsRow
-        groups=[('General',[('Actualizaciones automáticas','Búsqueda, instalación de versiones y valoraciones de la comunidad.','Configurar','download',self.update_settings_page),('Carátulas y apariencia','Proveedor de imágenes, tema, tamaño de la interfaz, idioma y animaciones.','Configurar','image',lambda _:self.appearance_dialog())]),
+        groups=[('General',[('Tema moderno','Cambiar a la interfaz moderna nativa con portadas de ports e iconos de consolas (las mismas funciones y datos).','Usar tema moderno','sliders',self.switch_to_modern_ui),('Actualizaciones automáticas','Búsqueda, instalación de versiones y valoraciones de la comunidad.','Configurar','download',self.update_settings_page),('Carátulas y apariencia','Proveedor de imágenes, tema, tamaño de la interfaz, idioma y animaciones.','Configurar','image',lambda _:self.appearance_dialog())]),
                 ('Biblioteca',[('Instalaciones y carpetas','Emuladores y carpetas de juegos.','Elegir carpetas','folder',lambda _:self.installation_dialog()),
                                ('Sincronización con Deckstop','Bibliotecas, guardados y ajustes en la red local.','Sincronización','download',self.sync_page),
                                ('Importar desde una carpeta','Abrir un paquete de transferencia guardado.','Importar desde PC','folder',self.import_pc_transfer)]),
@@ -403,6 +404,19 @@ class ShellMixin(SyncMixin):
         if self.version_label.get_parent() is not None:self.version_label.get_parent().remove(self.version_label)
         self.settings_box.pack_start(self.version_label,False,False,0)
         self.settings_box.show_all();self.pages.set_visible_child_name('settings')
+
+    def switch_to_modern_ui(self,*_):
+        import subprocess
+        self.preferences['ui_mode']='modern'
+        save_settings(self.preferences,self.store)
+        installed=pathlib.Path.home()/'Applications/DeckLibrary/launch.sh'
+        launcher=installed if installed.is_file() else pathlib.Path(__file__).resolve().parent.parent/'launch.sh'
+        env=dict(os.environ)
+        env.pop('DECK_LIBRARY_GTK',None)
+        env['DECK_LIBRARY_UI_MODE']='modern'
+        if not motion.gaming_mode():
+            subprocess.Popen([str(launcher)],env=env,start_new_session=True)
+        Gtk.main_quit()
     def receive_pc_transfer(self,_):
         from .lan_transfer import Receiver
         from .gui_widgets import label

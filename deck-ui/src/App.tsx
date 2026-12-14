@@ -9,10 +9,14 @@ import {
   Compass,
   Download,
   ExternalLink,
+  EyeOff,
+  FolderOpen,
   Gamepad2,
+  Image,
   Leaf,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Star,
@@ -20,21 +24,29 @@ import {
   VolumeX,
   Wifi,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import {
   type AppState,
   type CatalogPort,
+  type CoverCandidate,
+  type GameDetailData,
   type GameItem,
+  type GamePreset,
+  type HiddenGame,
   type PortJob,
   type Preferences,
   type SystemStatus,
   type UpdateItem,
   addToSteam,
+  applyGamePreset,
   artPathSrc,
   checkUpdatesNow,
   coverSrc,
   fetchCatalog,
+  fetchGameDetail,
+  fetchHiddenGames,
   fetchJobs,
   fetchState,
   getSystemStatus,
@@ -42,10 +54,15 @@ import {
   launchGame,
   openClassicGtk,
   openExternal,
+  openGameFolder,
   portCoverSrc,
   rescanLibrary,
+  restoreGamePreset,
   revokePairing,
   saveSettings,
+  searchGameCovers,
+  setGameCover,
+  setGameHidden,
   setProfile,
   startPairing,
   toggleFavorite,
@@ -303,6 +320,13 @@ export default function App() {
   const [jobs, setJobs] = useState<Record<string, PortJob>>({});
   const [scanning, setScanning] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [detail, setDetail] = useState<GameDetailData | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [applyingPresetId, setApplyingPresetId] = useState<string | null>(null);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
+  const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
+  const [coverSearching, setCoverSearching] = useState(false);
+  const [hiddenGames, setHiddenGames] = useState<HiddenGame[]>([]);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   );
@@ -570,6 +594,143 @@ export default function App() {
     await saveSettings(patch);
   }, [prefs]);
 
+  useEffect(() => {
+    let active = true;
+    setCoverPickerOpen(false);
+    setCoverCandidates([]);
+    if (!selectedGameId) {
+      setDetail(null);
+      return;
+    }
+    setDetailLoading(true);
+    void (async () => {
+      const d = await fetchGameDetail(selectedGameId);
+      if (active) {
+        setDetail(d);
+        setDetailLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedGameId]);
+
+  useEffect(() => {
+    if (tab !== 'tools') return;
+    let active = true;
+    void (async () => {
+      const res = await fetchHiddenGames();
+      if (active && res) setHiddenGames(res.items);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [tab]);
+
+  const handleApplyPreset = useCallback(
+    async (game: GameItem, preset: GamePreset) => {
+      sound.togglePop(true);
+      setApplyingPresetId(preset.id);
+      try {
+        const res = await applyGamePreset(game.id, preset.id);
+        if (res.ok && res.data?.applied) {
+          showToast(`Perfil aplicado: ${res.data.preset_name} (${res.data.changes} ajustes)`);
+          const fresh = await fetchGameDetail(game.id);
+          if (fresh) setDetail(fresh);
+        } else {
+          sound.errorBuzz();
+          showToast(res.error || 'No se pudo aplicar este perfil.');
+        }
+      } finally {
+        setApplyingPresetId(null);
+      }
+    },
+    [showToast]
+  );
+
+  const handleRestorePreset = useCallback(
+    async (game: GameItem) => {
+      sound.backSwoop();
+      const res = await restoreGamePreset(game.id);
+      if (res.ok && res.data?.restored) {
+        showToast('Ajustes originales restaurados.');
+        const fresh = await fetchGameDetail(game.id);
+        if (fresh) setDetail(fresh);
+      } else {
+        sound.errorBuzz();
+        showToast(res.error || 'No se pudieron restaurar los ajustes.');
+      }
+    },
+    [showToast]
+  );
+
+  const handleSearchCovers = useCallback(
+    async (game: GameItem) => {
+      sound.confirmChime();
+      setCoverPickerOpen(true);
+      setCoverSearching(true);
+      setCoverCandidates([]);
+      try {
+        const res = await searchGameCovers(game.id);
+        if (res.ok && res.data) {
+          setCoverCandidates(res.data.items);
+          if (!res.data.items.length) showToast('No se encontraron carátulas en línea.');
+        } else {
+          showToast(res.error || 'Error buscando carátulas.');
+        }
+      } finally {
+        setCoverSearching(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handlePickCover = useCallback(
+    async (game: GameItem, candidate: CoverCandidate) => {
+      sound.confirmChime();
+      const res = await setGameCover(game.id, candidate);
+      if (res.ok && res.data?.cover_path) {
+        setState((prev) => ({
+          ...prev,
+          library: prev.library.map((g) => (g.id === game.id ? { ...g, cover_path: res.data!.cover_path } : g)),
+        }));
+        setCoverPickerOpen(false);
+        showToast('Carátula actualizada.');
+      } else {
+        sound.errorBuzz();
+        showToast(res.error || 'No se pudo descargar esa carátula.');
+      }
+    },
+    [showToast]
+  );
+
+  const handleOpenFolder = useCallback(
+    async (game: GameItem) => {
+      sound.confirmChime();
+      const res = await openGameFolder(game.id);
+      if (res.ok) {
+        showToast('Carpeta abierta.');
+      } else {
+        sound.errorBuzz();
+        showToast(res.error || 'No se encontró la carpeta del juego.');
+      }
+    },
+    [showToast]
+  );
+
+  const handleHideGame = useCallback(
+    async (game: GameItem) => {
+      sound.backSwoop();
+      const res = await setGameHidden(game.id, true);
+      if (res) {
+        setState((prev) => ({ ...prev, library: res.library }));
+        setSelectedGameId(null);
+        showToast('Juego ocultado de la biblioteca (podés restaurarlo en Herramientas).');
+      }
+    },
+    [showToast]
+  );
+
   const handleDeckAction = useCallback(
     (action: DeckAction) => {
       if (action === 'tabPrev' || action === 'tabNext') {
@@ -778,18 +939,32 @@ export default function App() {
                   >
                     <Gamepad2 size={17} /> {selectedGame.in_steam ? t.inSteam : t.addToSteam}
                   </button>
-                  {state.sync.paired && (
-                    <button
-                      type="button"
-                      className="btn-tactile"
-                      onClick={() => switchTab('sync')}
-                    >
-                      <RefreshCw size={16} /> {t.syncDeckstop}
-                    </button>
-                  )}
                   <button
                     type="button"
                     className="btn-tactile"
+                    onClick={() => void handleSearchCovers(selectedGame)}
+                  >
+                    <Image size={16} /> Carátula
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tactile"
+                    onClick={() => void handleOpenFolder(selectedGame)}
+                  >
+                    <FolderOpen size={16} /> Carpeta
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tactile"
+                    title="Ocultar de la biblioteca"
+                    onClick={() => void handleHideGame(selectedGame)}
+                  >
+                    <EyeOff size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tactile"
+                    title="Favorito"
                     onClick={() => void handleFavorite(selectedGame)}
                   >
                     <Star size={16} fill={selectedGame.favorite ? '#fbbf24' : 'none'} color={selectedGame.favorite ? '#fbbf24' : 'currentColor'} />
@@ -806,6 +981,9 @@ export default function App() {
                       {tag}
                     </span>
                   ))}
+                  {detail?.adapter && (
+                    <span className="tech-tag">Adaptador: {detail.adapter}</span>
+                  )}
                   {selectedGame.repository && !selectedGame.repository.startsWith('web/') && (
                     <button
                       type="button"
@@ -823,37 +1001,109 @@ export default function App() {
               </div>
             </div>
 
-            <div className="profiles-section">
-              <h3>{t.performanceProfile}</h3>
-              <div className="profiles-grid">
-                {(
-                  [
-                    { id: 'balanced', title: t.profileBalanced, sub: t.profileBalancedSub, icon: <Leaf size={20} color="#34d399" /> },
-                    { id: 'performance', title: t.profilePerf, sub: t.profilePerfSub, icon: <Zap size={20} color="#2dd4bf" /> },
-                    { id: 'quality', title: t.profileQuality, sub: t.profileQualitySub, icon: <Sparkles size={20} color="#fbbf24" /> },
-                  ] as const
-                ).map((p) => {
-                  const active = selectedGame.profile === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`profile-card ${active ? 'active' : ''}`}
-                      onClick={() => void handleProfile(selectedGame, p.id)}
-                    >
-                      <span className="profile-icon">{p.icon}</span>
-                      <span className="profile-body">
-                        <span className="profile-head">
-                          <strong>{p.title}</strong>
-                          {active && <span className="active-pill">{t.activeBadge}</span>}
-                        </span>
-                        <span>{p.sub}</span>
-                      </span>
-                    </button>
-                  );
-                })}
+            {coverPickerOpen && (
+              <div className="glass-panel">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <strong>Elegir carátula para {selectedGame.name}</strong>
+                  <button type="button" className="console-picker-btn" onClick={() => setCoverPickerOpen(false)}>
+                    <X size={14} /> Cerrar
+                  </button>
+                </div>
+                {coverSearching ? (
+                  <p style={{ margin: 0, color: 'var(--dim)' }}>Buscando portadas en Libretro / Wikipedia / SteamGridDB…</p>
+                ) : coverCandidates.length > 0 ? (
+                  <div className="cover-picker-grid">
+                    {coverCandidates.map((cand) => (
+                      <button
+                        key={cand.url}
+                        type="button"
+                        className="cover-candidate-card"
+                        onClick={() => void handlePickCover(selectedGame, cand)}
+                      >
+                        <img src={cand.url} alt={cand.title} loading="lazy" />
+                        <span>{cand.provider}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, color: 'var(--dim)' }}>No se encontraron carátulas para este título.</p>
+                )}
               </div>
+            )}
+
+            <div className="profiles-section">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
+                <h3 style={{ margin: 0 }}>{t.performanceProfile}</h3>
+                {detail?.can_restore && (
+                  <button
+                    type="button"
+                    className="console-picker-btn"
+                    onClick={() => void handleRestorePreset(selectedGame)}
+                  >
+                    <RotateCcw size={14} /> Restaurar ajustes anteriores
+                  </button>
+                )}
+              </div>
+
+              {detailLoading ? (
+                <p style={{ margin: 0, color: 'var(--dim)' }}>Cargando perfiles compatibles…</p>
+              ) : detail && detail.presets.length > 0 ? (
+                <div className="profiles-grid">
+                  {detail.presets.map((p) => {
+                    const low = p.name.toLowerCase();
+                    const icon = low.includes('rendimiento') || low.includes('performance')
+                      ? <Zap size={20} color="#2dd4bf" />
+                      : low.includes('calidad') || low.includes('quality')
+                        ? <Sparkles size={20} color="#fbbf24" />
+                        : <Leaf size={20} color="#34d399" />;
+                    const busy = applyingPresetId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`profile-card ${p.applied ? 'active' : ''}`}
+                        disabled={busy || !p.automatic}
+                        onClick={() => void handleApplyPreset(selectedGame, p)}
+                      >
+                        <span className="profile-icon">{icon}</span>
+                        <span className="profile-body">
+                          <span className="profile-head">
+                            <strong>{p.name}</strong>
+                            {p.applied && <span className="active-pill">{t.activeBadge}</span>}
+                          </span>
+                          <span>
+                            {busy
+                              ? 'Aplicando perfil…'
+                              : p.preview_error
+                                ? p.preview_error
+                                : p.objective || `${p.changes_count} ajustes listos para aplicar`}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="glass-panel" style={{ padding: '14px 18px' }}>
+                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
+                    Este juego aún no tiene perfiles automáticos en el catálogo ({detail?.adapter || 'sin adaptador'}). Podés lanzarlo directo o gestionar sus archivos desde Carpeta.
+                  </p>
+                </div>
+              )}
             </div>
+
+            {detail && detail.diagnostics.length > 0 && (
+              <div className="glass-panel" style={{ padding: '14px 18px' }}>
+                <strong style={{ fontSize: '0.86rem', fontFamily: 'var(--font-display)' }}>Diagnóstico rápido</strong>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {detail.diagnostics.map((d, idx) => (
+                    <span key={idx} style={{ fontSize: '0.8rem', color: d.ok ? '#86efac' : '#fca5a5', wordBreak: 'break-all' }}>
+                      {d.ok ? '✓' : '✗'} {d.text}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         ) : bridgeOffline ? (
           <section className="page-enter" key="offline">
@@ -1194,24 +1444,53 @@ export default function App() {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                     <Wrench size={18} color="#22d3ee" />
-                    <strong>{t.toolsNup}</strong>
+                    <strong>Tema clásico (Legacy)</strong>
                   </div>
-                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>{t.toolsNupDesc}</p>
+                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
+                    Cambiá a la interfaz legacy de Deck Library (GTK) manteniendo todos tus juegos, ports, perfiles y ajustes. Podés volver al tema moderno cuando quieras.
+                  </p>
                 </div>
                 <button
                   type="button"
                   className="btn-tactile btn-accent-glow"
                   onClick={async () => {
                     sound.confirmChime();
+                    showToast('Cambiando al tema legacy…');
                     await openClassicGtk();
-                    showToast(t.openClassic);
                   }}
                 >
-                  <Wrench size={15} /> {t.openClassic}
+                  <RotateCcw size={15} /> Volver al tema legacy
                 </button>
               </div>
-              <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.8rem' }}>{t.openClassicDesc}</p>
             </div>
+
+            {hiddenGames.length > 0 && (
+              <div className="glass-panel" style={{ marginBottom: 16 }}>
+                <strong style={{ fontFamily: 'var(--font-display)' }}>Juegos ocultos ({hiddenGames.length})</strong>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {hiddenGames.map((hg) => (
+                    <div key={hg.id} className="setting-row" style={{ padding: '6px 0' }}>
+                      <span>{hg.name} <small style={{ color: 'var(--dim)' }}>· {hg.platform}</small></span>
+                      <button
+                        type="button"
+                        className="console-picker-btn"
+                        onClick={async () => {
+                          sound.confirmChime();
+                          const res = await setGameHidden(hg.id, false);
+                          if (res) {
+                            setState((prev) => ({ ...prev, library: res.library }));
+                            setHiddenGames((prev) => prev.filter((x) => x.id !== hg.id));
+                            showToast(`${hg.name} restaurado en la biblioteca.`);
+                          }
+                        }}
+                      >
+                        <RotateCcw size={13} /> Restaurar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <h3 style={{ margin: '0 0 12px', fontFamily: 'var(--font-display)' }}>{t.toolsSwitch2}</h3>
             <div className="ports-grid">
               {state.switch2_emulators.emulators.map((emu) => (
@@ -1414,6 +1693,25 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                </div>
+                <div className="setting-row">
+                  <div>
+                    <strong>Interfaz de Deck Library</strong>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--dim)', marginTop: 2 }}>
+                      Ambos temas comparten todos tus juegos, ports y ajustes.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="console-picker-btn"
+                    onClick={async () => {
+                      sound.confirmChime();
+                      showToast('Cambiando al tema legacy…');
+                      await openClassicGtk();
+                    }}
+                  >
+                    <RotateCcw size={14} /> Volver al tema legacy
+                  </button>
                 </div>
               </div>
             </div>

@@ -99,6 +99,45 @@ export interface AppState {
   charging?: boolean;
 }
 
+export interface GamePreset {
+  id: string;
+  name: string;
+  objective: string;
+  notes: string;
+  instructions: string;
+  automatic: boolean;
+  status: string;
+  changes_count: number;
+  target_path: string;
+  preview_error: string;
+  applied: boolean;
+}
+
+export interface GameDetailData {
+  id: string;
+  name: string;
+  adapter: string;
+  source: string;
+  cwd: string;
+  applied_preset_id: string;
+  can_restore: boolean;
+  presets: GamePreset[];
+  diagnostics: Array<{ ok: boolean; text: string }>;
+}
+
+export interface CoverCandidate {
+  title: string;
+  url: string;
+  provider: string;
+  page: string;
+}
+
+export interface HiddenGame {
+  id: string;
+  name: string;
+  platform: string;
+  kind: string;
+}
 export interface SystemStatus {
   battery_percent: number | null;
   charging: boolean;
@@ -156,9 +195,9 @@ export async function openExternal(url: string): Promise<void> {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
+async function requestJson<T>(path: string, init?: RequestInit): Promise<{ ok: boolean; data: T | null; error?: string }> {
   const b = await initBridge();
-  if (!b) return null;
+  if (!b) return { ok: false, data: null, error: 'Bridge no disponible' };
   try {
     const sep = path.includes('?') ? '&' : '?';
     const url = `http://127.0.0.1:${b.port}${path}${sep}token=${encodeURIComponent(b.token)}`;
@@ -175,11 +214,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
         ...((init?.headers as Record<string, string>) || {}),
       },
     });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+    const parsed = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { ok: false, data: null, error: (parsed && typeof parsed.error === 'string' ? parsed.error : `Error ${res.status}`) };
+    }
+    return { ok: true, data: parsed as T };
+  } catch (err) {
+    return { ok: false, data: null, error: String(err) };
   }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
+  const res = await requestJson<T>(path, init);
+  return res.ok ? res.data : null;
 }
 
 export function artPathSrc(path?: string): string | undefined {
@@ -255,7 +302,60 @@ export async function checkUpdatesNow() {
 }
 
 export async function openClassicGtk() {
-  return request<{ opened: boolean }>('/api/open-classic', { method: 'POST' });
+  const res = await request<{ ui_mode: string; relaunched: boolean }>('/api/ui-mode', {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'legacy', relaunch: true }),
+  });
+  if (res?.relaunched) {
+    window.setTimeout(() => {
+      void tauriInvoke<void>('quit_app');
+    }, 250);
+  }
+  return res;
+}
+
+export async function fetchGameDetail(id: string) {
+  return request<GameDetailData>(`/api/game/${encodeURIComponent(id)}/detail`);
+}
+
+export async function applyGamePreset(id: string, presetId: string) {
+  return requestJson<{ applied: boolean; preset_id: string; preset_name: string; changes: number; backup: string }>(
+    `/api/game/${encodeURIComponent(id)}/preset`,
+    { method: 'POST', body: JSON.stringify({ preset_id: presetId }) }
+  );
+}
+
+export async function restoreGamePreset(id: string) {
+  return requestJson<{ restored: boolean; backup: string }>(
+    `/api/game/${encodeURIComponent(id)}/preset/restore`,
+    { method: 'POST' }
+  );
+}
+
+export async function searchGameCovers(id: string) {
+  return requestJson<{ query: string; items: CoverCandidate[] }>(`/api/game/${encodeURIComponent(id)}/covers`);
+}
+
+export async function setGameCover(id: string, candidate: CoverCandidate) {
+  return requestJson<{ id: string; cover_path: string }>(
+    `/api/game/${encodeURIComponent(id)}/cover`,
+    { method: 'POST', body: JSON.stringify(candidate) }
+  );
+}
+
+export async function openGameFolder(id: string) {
+  return requestJson<{ opened: boolean; folder: string }>(`/api/game/${encodeURIComponent(id)}/open-folder`, { method: 'POST' });
+}
+
+export async function setGameHidden(id: string, hidden: boolean) {
+  return request<{ id: string; hidden: boolean; library: GameItem[] }>(
+    `/api/game/${encodeURIComponent(id)}/hide`,
+    { method: 'POST', body: JSON.stringify({ hidden }) }
+  );
+}
+
+export async function fetchHiddenGames() {
+  return request<{ items: HiddenGame[] }>('/api/hidden');
 }
 
 export async function launchGame(id: string) {
