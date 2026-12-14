@@ -384,13 +384,35 @@ class BridgeState:
             pass
         return repos
 
+    def recent_ids(self) -> list[str]:
+        if self.demo:
+            return [x['id'] for x in self.demo_items[:5]]
+        try:
+            from . import history
+            if hasattr(history, 'recent'):
+                return [str(x) for x in history.recent(self.store)][:12]
+        except Exception:
+            pass
+        played = self.store.root / 'played.json'
+        if played.is_file():
+            try:
+                data = json.loads(played.read_text(encoding='utf-8'))
+                if isinstance(data, list):
+                    return [str(x) for x in data][:12]
+                if isinstance(data, dict):
+                    ordered = sorted(data.items(), key=lambda kv: kv[1] if isinstance(kv[1], (int, float)) else 0, reverse=True)
+                    return [str(k) for k, _ in ordered][:12]
+            except (OSError, ValueError):
+                pass
+        return []
+
     def library(self) -> list[dict]:
         entries = self.store.load()
-        if entries and not self.demo:
-            favs = self._favorites()
-            profs = self._profiles()
-            return [_entry_to_ui(e, favs, profs) for e in entries]
-        return self.demo_items
+        if self.demo:
+            return self.demo_items
+        favs = self._favorites()
+        profs = self._profiles()
+        return [_entry_to_ui(e, favs, profs) for e in entries]
 
     def toggle_favorite(self, game_id: str) -> dict:
         with self.lock:
@@ -609,8 +631,13 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
     token = secrets.token_urlsafe(24)
     state = BridgeState(store, repo_root, demo=demo)
 
+    debug_requests = os.environ.get('DECK_LIBRARY_BRIDGE_DEBUG') == '1'
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
+            if debug_requests:
+                sys.stderr.write(f'[bridge] {fmt % args}\n')
+                sys.stderr.flush()
             return
 
         def _send(self, code: int, payload: object):
@@ -672,6 +699,7 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     'version': __version__,
                     'demo': state.demo,
                     'library': lib,
+                    'recent_ids': state.recent_ids(),
                     'preferences': _load_prefs(store),
                     'sync': state.sync_status(),
                     'switch2_emulators': state.switch2_emulators,
@@ -727,12 +755,13 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
             self._send(404, {'error': 'Not found'})
 
         def do_POST(self):
-            if not self._authorized():
+            parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            if not self._authorized(qs):
                 self._send(401, {'error': 'Unauthorized'})
                 return
             length = int(self.headers.get('Content-Length', '0') or '0')
             body = json.loads(self.rfile.read(length).decode('utf-8')) if length > 0 else {}
-            parsed = urlparse(self.path)
             try:
                 if parsed.path == '/api/settings':
                     self._send(200, _save_prefs(store, body))

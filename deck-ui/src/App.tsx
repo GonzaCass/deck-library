@@ -83,12 +83,13 @@ function monogram(title: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
-const FALLBACK_STATE: AppState = {
-  version: '2.0.0',
-  demo: true,
-  updates_count: 3,
-  catalog_count: 534,
-  switch2_ports_count: 23,
+const EMPTY_STATE: AppState = {
+  version: '',
+  demo: false,
+  updates_count: 0,
+  catalog_count: 0,
+  switch2_ports_count: 0,
+  recent_ids: [],
   preferences: {
     language: 'es',
     theme: 'dark',
@@ -98,144 +99,14 @@ const FALLBACK_STATE: AppState = {
     ui_scale: 1,
   },
   sync: {
-    online: true,
-    paired: true,
-    peer_name: 'Deckstop PC (LAN)',
-    endpoint: '192.168.88.10:39240',
+    online: false,
+    paired: false,
+    peer_name: '',
+    endpoint: '',
     pairing_code: '',
   },
-  switch2_emulators: {
-    emulators: [
-      {
-        name: 'Eglantine (Djihads80)',
-        url: 'https://github.com/Djihads80/Eglantine',
-        systems: ['Linux', 'Windows', 'macOS'],
-        note: 'Base principal comunitaria para Switch 2.',
-      },
-      {
-        name: 'selevet-eglantine',
-        url: 'https://github.com/sylvieistaken/selevet-eglantine',
-        systems: ['Linux', 'Windows'],
-        note: 'Optimizada para AMD Zen, recomendada para Donkey Kong Bananza.',
-      },
-    ],
-  },
-  library: [
-    {
-      id: 'demo-dkb',
-      name: 'Donkey Kong Bananza',
-      platform: 'Switch 2',
-      kind: 'port',
-      favorite: true,
-      version: 'v1.4.2',
-      size_gb: 14.2,
-      fps: '60 FPS',
-      badge: 'SWITCH 2 · PORT NATIVO',
-      profile: 'performance',
-      synced: true,
-      in_steam: true,
-      verified: true,
-      tags: ['Vulkan', 'FSR', 'Steam Deck Verificado'],
-      repository: 'Lucas-blip-png/dkb-pc-recomp',
-      accent: '#ff2e63',
-      note: 'Recompilación nativa de Donkey Kong Bananza con renderizador Vulkan, FSR y perfil de 60 FPS en Steam Deck.',
-    },
-    {
-      id: 'demo-mkw',
-      name: 'Mario Kart World',
-      platform: 'Switch 2',
-      kind: 'port',
-      favorite: true,
-      version: 'v1.0.0',
-      size_gb: 18.6,
-      fps: '60 FPS',
-      badge: 'SWITCH 2 · PORT NATIVO',
-      profile: 'balanced',
-      synced: true,
-      in_steam: true,
-      verified: true,
-      tags: ['Vulkan', 'NVN2-SPIRV', '60 FPS'],
-      repository: 'adriadam10/mkw-recomp',
-      accent: '#ff2e63',
-      note: 'Recompilación estática de Mario Kart World (Switch 2) con traducción NVN2 a Vulkan.',
-    },
-    {
-      id: 'demo-oot-longshot',
-      name: 'The Legend of Zelda: Ocarina of Time',
-      platform: 'Switch 2',
-      kind: 'port',
-      favorite: true,
-      version: 'v3.0.0',
-      size_gb: 4.8,
-      fps: '60 FPS',
-      badge: 'SWITCH 2 · LONGSHOT',
-      profile: 'quality',
-      synced: true,
-      in_steam: true,
-      verified: true,
-      tags: ['Vulkan', 'Calidad / Rendimiento', 'Steam Deck'],
-      repository: 'web/longshot',
-      accent: '#f59e0b',
-      note: 'Recompilación nativa Longshot de la edición de Switch 2 con perfiles de Calidad y Rendimiento.',
-    },
-    {
-      id: 'demo-orbitals',
-      name: 'Orbitals',
-      platform: 'Switch 2',
-      kind: 'port',
-      favorite: false,
-      version: 'v0.4.1',
-      size_gb: 6.4,
-      fps: '60 FPS',
-      badge: 'SWITCH 2 · LIFTOFF',
-      profile: 'performance',
-      synced: true,
-      in_steam: false,
-      verified: true,
-      tags: ['AppImage', 'Vulkan', 'Deckstop Sync'],
-      repository: 'Dimi-Sama/OrbitalsPCRecomp',
-      accent: '#06b6d4',
-      note: 'Port nativo Liftoff de Orbitals con AppImage para Steam Deck y sincronización con Deckstop.',
-    },
-    {
-      id: 'demo-mp4',
-      name: 'Metroid Prime 4: Beyond',
-      platform: 'Switch 2',
-      kind: 'port',
-      favorite: false,
-      version: 'v1.1.0',
-      size_gb: 15.1,
-      fps: '60 FPS',
-      badge: 'SWITCH 2 · APPIMAGE',
-      profile: 'performance',
-      synced: false,
-      in_steam: true,
-      verified: true,
-      tags: ['AppImage', 'Vulkan', 'Gyro'],
-      repository: 'linuxopt/mp4-recomp',
-      accent: '#e11d48',
-      note: 'AppImage autocontenido de Metroid Prime 4: Beyond optimizado para Linux y Steam Deck.',
-    },
-    {
-      id: 'demo-gtavi',
-      name: 'Grand Theft Auto VI · XSEmu',
-      platform: 'Xbox Series',
-      kind: 'port',
-      favorite: false,
-      version: 'Experimental',
-      size_gb: 0.4,
-      fps: 'Experimental',
-      badge: 'XBOX SERIES · XSEMU',
-      profile: 'compatibility',
-      synced: false,
-      in_steam: false,
-      verified: false,
-      tags: ['Proton', 'GDK Runner', 'Experimental'],
-      repository: 'zortos293/XSEmu',
-      accent: '#22c55e',
-      note: 'Lanzador abierto XSEmu para capas GDK de Xbox Series X|S usadas por la comunidad con GTA VI.',
-    },
-  ],
+  switch2_emulators: { emulators: [] },
+  library: [],
 };
 
 function CoverGraphic({ game, focused }: { game: GameItem; focused?: boolean }) {
@@ -284,8 +155,10 @@ function CoverGraphic({ game, focused }: { game: GameItem; focused?: boolean }) 
 }
 
 export default function App() {
-  const [state, setState] = useState<AppState>(FALLBACK_STATE);
-  const [sys, setSys] = useState<SystemStatus>({ battery_percent: 84, charging: false, steam_deck: true, os: 'linux' });
+  const [state, setState] = useState<AppState>(EMPTY_STATE);
+  const [loading, setLoading] = useState(true);
+  const [bridgeOffline, setBridgeOffline] = useState(false);
+  const [sys, setSys] = useState<SystemStatus>({ battery_percent: null, charging: false, steam_deck: true, os: 'linux' });
   const [tab, setTab] = useState<TabId>('library');
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -325,23 +198,31 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    void (async () => {
-      const [liveState, liveSys] = await Promise.all([fetchState(), getSystemStatus()]);
-      if (liveState) {
-        setState(liveState);
-        if (typeof liveState.battery_percent === 'number') {
-          setSys((prev) => ({
-            ...prev,
-            battery_percent: liveState.battery_percent ?? prev.battery_percent,
-            charging: Boolean(liveState.charging),
-          }));
-          return;
-        }
+  const loadLiveState = useCallback(async () => {
+    setLoading(true);
+    setBridgeOffline(false);
+    const [liveState, liveSys] = await Promise.all([fetchState(), getSystemStatus()]);
+    if (liveState) {
+      setState(liveState);
+      if (typeof liveState.battery_percent === 'number') {
+        setSys((prev) => ({
+          ...prev,
+          battery_percent: liveState.battery_percent ?? prev.battery_percent,
+          charging: Boolean(liveState.charging),
+        }));
+      } else {
+        setSys(liveSys);
       }
+    } else {
       setSys(liveSys);
-    })();
+      setBridgeOffline(true);
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    void loadLiveState();
+  }, [loadLiveState]);
 
   useEffect(() => {
     let active = true;
@@ -366,18 +247,52 @@ export default function App() {
     });
   }, [state.library, platformFilter, search]);
 
-  useEffect(() => {
-    if (focusedIndex >= filteredLibrary.length) {
-      setFocusedIndex(Math.max(0, filteredLibrary.length - 1));
+  const homeGames = useMemo(() => {
+    const byId = new Map(state.library.map((g) => [g.id, g]));
+    const picked: GameItem[] = [];
+    const seen = new Set<string>();
+    for (const id of state.recent_ids || []) {
+      const item = byId.get(id);
+      if (item && !seen.has(item.id)) {
+        picked.push(item);
+        seen.add(item.id);
+      }
     }
-  }, [filteredLibrary.length, focusedIndex]);
+    for (const item of state.library) {
+      if (item.favorite && !seen.has(item.id)) {
+        picked.push(item);
+        seen.add(item.id);
+      }
+    }
+    for (const item of state.library) {
+      if (item.cover_path && !seen.has(item.id)) {
+        picked.push(item);
+        seen.add(item.id);
+      }
+    }
+    for (const item of state.library) {
+      if (!seen.has(item.id)) {
+        picked.push(item);
+        seen.add(item.id);
+      }
+    }
+    return picked.slice(0, 10);
+  }, [state.library, state.recent_ids]);
+
+  const activeList = tab === 'home' ? homeGames : filteredLibrary;
+
+  useEffect(() => {
+    if (focusedIndex >= activeList.length) {
+      setFocusedIndex(Math.max(0, activeList.length - 1));
+    }
+  }, [activeList.length, focusedIndex]);
 
   const selectedGame = useMemo(
     () => state.library.find((g) => g.id === selectedGameId) || null,
     [state.library, selectedGameId]
   );
 
-  const focusedGame = selectedGame || filteredLibrary[focusedIndex] || state.library[0];
+  const focusedGame = selectedGame || activeList[focusedIndex] || state.library[0];
   const focusedCover = focusedGame ? coverSrc(focusedGame) : undefined;
   const ambientColor = focusedGame ? accentFor(focusedGame.platform, focusedGame.accent) : '#ff2e63';
 
@@ -538,30 +453,36 @@ export default function App() {
         return;
       }
       if (tab === 'library' || tab === 'home') {
-        if (action === 'right' && filteredLibrary.length) {
+        if (action === 'right' && activeList.length) {
           sound.navTick();
-          setFocusedIndex((i) => (i + 1) % filteredLibrary.length);
-        } else if (action === 'left' && filteredLibrary.length) {
+          setFocusedIndex((i) => (i + 1) % activeList.length);
+        } else if (action === 'left' && activeList.length) {
           sound.navTick();
-          setFocusedIndex((i) => (i - 1 + filteredLibrary.length) % filteredLibrary.length);
-        } else if (action === 'confirm' && filteredLibrary[focusedIndex]) {
+          setFocusedIndex((i) => (i - 1 + activeList.length) % activeList.length);
+        } else if (action === 'confirm' && activeList[focusedIndex]) {
           sound.confirmChime();
-          setSelectedGameId(filteredLibrary[focusedIndex].id);
-        } else if (action === 'options' && filteredLibrary[focusedIndex]) {
-          void handleFavorite(filteredLibrary[focusedIndex]);
+          setSelectedGameId(activeList[focusedIndex].id);
+        } else if (action === 'options' && activeList[focusedIndex]) {
+          void handleFavorite(activeList[focusedIndex]);
         }
       }
     },
-    [filteredLibrary, focusedIndex, handleFavorite, handlePlay, handleProfile, selectedGame, switchTab, tab]
+    [activeList, focusedIndex, handleFavorite, handlePlay, handleProfile, selectedGame, switchTab, tab]
   );
 
   useDeckControls(handleDeckAction);
 
   const libraryFilters = useMemo(() => {
-    const set = new Set<string>(['Switch 2', 'Switch', 'PlayStation 2', 'Nintendo 64', 'Xbox Series']);
-    state.library.forEach((g) => set.add(g.platform));
-    return ['All', ...Array.from(set)];
+    const counts = new Map<string, number>();
+    state.library.forEach((g) => counts.set(g.platform, (counts.get(g.platform) || 0) + 1));
+    const sorted = Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([plat]) => plat);
+    return ['All', ...sorted];
   }, [state.library]);
+
+  const inSteamCount = useMemo(() => state.library.filter((g) => g.in_steam).length, [state.library]);
+  const platformCount = useMemo(() => new Set(state.library.map((g) => g.platform)).size, [state.library]);
 
   const portFilters = ['Switch 2', 'Xbox Series', 'Switch', 'PlayStation 2', 'Nintendo 64', 'Xbox 360', 'PlayStation', 'All'];
 
@@ -708,13 +629,15 @@ export default function App() {
                   >
                     <Gamepad2 size={17} /> {selectedGame.in_steam ? t.inSteam : t.addToSteam}
                   </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
-                    onClick={() => switchTab('sync')}
-                  >
-                    <RefreshCw size={16} /> {t.syncDeckstop}
-                  </button>
+                  {state.sync.paired && (
+                    <button
+                      type="button"
+                      className="btn-tactile"
+                      onClick={() => switchTab('sync')}
+                    >
+                      <RefreshCw size={16} /> {t.syncDeckstop}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-tactile"
@@ -783,13 +706,37 @@ export default function App() {
               </div>
             </div>
           </section>
+        ) : bridgeOffline ? (
+          <section className="page-enter" key="offline">
+            <div className="glass-panel" style={{ maxWidth: 620, margin: '48px auto', alignItems: 'flex-start' }}>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)' }}>No se pudo conectar con tu biblioteca local</h2>
+              <p style={{ margin: 0, color: 'var(--dim)', lineHeight: 1.5 }}>
+                El servicio local de Deck Library no respondió. Probá reintentar o abrir el modo clásico (GTK).
+              </p>
+              <div className="action-row">
+                <button type="button" className="btn-tactile btn-accent-glow" onClick={() => void loadLiveState()}>
+                  <RefreshCw size={16} /> Reintentar
+                </button>
+                <button type="button" className="btn-tactile" onClick={() => void openClassicGtk()}>
+                  <Wrench size={15} /> {t.openClassic}
+                </button>
+              </div>
+            </div>
+          </section>
+        ) : loading ? (
+          <section className="page-enter" key="loading">
+            <div className="glass-panel" style={{ maxWidth: 420, margin: '72px auto', alignItems: 'center', textAlign: 'center' }}>
+              <RefreshCw size={24} color="#22d3ee" />
+              <strong>Cargando tu biblioteca de Steam Deck…</strong>
+            </div>
+          </section>
         ) : tab === 'home' ? (
           <section className="page-enter" key="home">
             <div className="home-hero">
               <div>
-                <div className="home-eyebrow">{t.homeHeroEyebrow}</div>
+                <div className="home-eyebrow">{focusedGame ? focusedGame.platform : t.homeHeroEyebrow}</div>
                 <h1>{focusedGame?.name || 'Deck Library'}</h1>
-                <p>{focusedGame?.note}</p>
+                <p>{focusedGame?.note || `${state.library.length} juegos gestionados en tu Steam Deck.`}</p>
                 <div className="action-row">
                   {focusedGame && (
                     <button
@@ -811,31 +758,31 @@ export default function App() {
               </div>
               <div className="stat-tiles">
                 <div className="stat-tile">
-                  <strong style={{ color: '#ff2e63' }}>{state.switch2_ports_count || 23}</strong>
-                  <span>Ports Switch 2</span>
-                </div>
-                <div className="stat-tile">
-                  <strong style={{ color: '#22d3ee' }}>{state.catalog_count || 534}</strong>
-                  <span>Catálogo total</span>
-                </div>
-                <div className="stat-tile">
                   <strong style={{ color: '#22c55e' }}>{state.library.length}</strong>
                   <span>En biblioteca</span>
                 </div>
                 <div className="stat-tile">
-                  <strong style={{ color: '#a855f7' }}>Rust + Tauri</strong>
-                  <span>Motor 60 FPS</span>
+                  <strong style={{ color: '#38bdf8' }}>{inSteamCount}</strong>
+                  <span>En Steam</span>
+                </div>
+                <div className="stat-tile">
+                  <strong style={{ color: '#f59e0b' }}>{platformCount}</strong>
+                  <span>Plataformas</span>
+                </div>
+                <div className="stat-tile">
+                  <strong style={{ color: '#ff2e63' }}>{state.catalog_count}</strong>
+                  <span>Catálogo ports</span>
                 </div>
               </div>
             </div>
 
-            <div className="section-head">
+            <div className="section-head" style={{ marginBottom: 10 }}>
               <div>
-                <h1>{t.homeContinue}</h1>
+                <h1 style={{ fontSize: '1.25rem' }}>{t.homeContinue}</h1>
               </div>
             </div>
             <div className="cover-grid">
-              {state.library.slice(0, 6).map((game, i) => (
+              {homeGames.slice(0, 6).map((game, i) => (
                 <button
                   key={game.id}
                   type="button"
@@ -855,7 +802,7 @@ export default function App() {
                   <CoverGraphic game={game} focused={i === focusedIndex} />
                   <div className="card-meta">
                     <strong>{game.name}</strong>
-                    <span>{game.kind === 'port' ? `${t.nativePort} · ${game.fps}` : game.platform}</span>
+                    <span>{game.kind === 'port' ? `${t.nativePort} · ${game.platform}` : game.platform}</span>
                   </div>
                 </button>
               ))}
@@ -1281,8 +1228,14 @@ export default function App() {
             )}
           </div>
           <div className="deckstop-pill">
-            <span className={`live-dot ${state.sync.online ? '' : 'offline'}`} />
-            <span>{state.sync.online ? t.deckstopOnline : t.deckstopOffline}</span>
+            {state.sync.paired ? (
+              <>
+                <span className={`live-dot ${state.sync.online ? '' : 'offline'}`} />
+                <span>{state.sync.online ? t.deckstopOnline : t.deckstopOffline}</span>
+              </>
+            ) : (
+              <span style={{ color: 'var(--dim)' }}>Deck Library · {state.library.length} juegos</span>
+            )}
           </div>
         </div>
       </footer>

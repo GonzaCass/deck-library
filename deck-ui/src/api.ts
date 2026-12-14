@@ -72,6 +72,7 @@ export interface AppState {
   version: string;
   demo: boolean;
   library: GameItem[];
+  recent_ids?: string[];
   preferences: Preferences;
   sync: SyncStatus;
   switch2_emulators: { emulators: Switch2Emulator[] };
@@ -143,16 +144,27 @@ export async function openExternal(url: string): Promise<void> {
 async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   const b = await initBridge();
   if (!b) return null;
-  const res = await fetch(`http://127.0.0.1:${b.port}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Deck-Token': b.token,
-      ...(init?.headers || {}),
-    },
-  });
-  if (!res.ok) return null;
-  return (await res.json()) as T;
+  try {
+    const sep = path.includes('?') ? '&' : '?';
+    const url = `http://127.0.0.1:${b.port}${path}${sep}token=${encodeURIComponent(b.token)}`;
+    const method = (init?.method || 'GET').toUpperCase();
+    const headers: Record<string, string> = {};
+    if (method !== 'GET') {
+      headers['Content-Type'] = 'application/json';
+      headers['X-Deck-Token'] = b.token;
+    }
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        ...headers,
+        ...((init?.headers as Record<string, string>) || {}),
+      },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
 }
 
 export function coverSrc(game: GameItem): string | undefined {

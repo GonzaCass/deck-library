@@ -372,9 +372,9 @@ body,
  * ========================================================================== */
 .cover-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(198px, 1fr));
-  gap: 22px;
-  padding: 12px 4px 26px;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 20px;
+  padding: 12px 4px 28px;
 }
 
 .game-card {
@@ -1160,10 +1160,10 @@ body,
 .home-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.65fr);
-  gap: 20px;
-  padding: 22px 26px;
-  margin-bottom: 20px;
-  border-radius: 22px;
+  gap: 18px;
+  padding: 16px 22px;
+  margin-bottom: 14px;
+  border-radius: 20px;
   background:
     radial-gradient(ellipse 60% 80% at 85% 30%, color-mix(in srgb, var(--ambient) 34%, transparent), transparent 68%),
     linear-gradient(125deg, rgba(16, 22, 38, 0.9), rgba(20, 27, 46, 0.72));
@@ -1172,22 +1172,22 @@ body,
 }
 
 .home-eyebrow {
-  font: 800 0.74rem/1 var(--font-display);
+  font: 800 0.72rem/1 var(--font-display);
   letter-spacing: 0.14em;
   color: #22d3ee;
   text-transform: uppercase;
 }
 
 .home-hero h1 {
-  margin: 8px 0 8px;
-  font: 800 2rem/1.08 var(--font-display);
+  margin: 6px 0 6px;
+  font: 800 1.7rem/1.08 var(--font-display);
 }
 
 .home-hero p {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   color: var(--dim);
-  font-size: 0.94rem;
-  line-height: 1.45;
+  font-size: 0.88rem;
+  line-height: 1.4;
 }
 
 .stat-tiles {
