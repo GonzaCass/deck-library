@@ -199,8 +199,8 @@ def _save_prefs(store: Store, updates: dict) -> dict:
     return prefs
 
 
-def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
-    """Merge BUILTIN + bundled catalog/ports.json cleanly without duplicates."""
+def _load_catalog(repo_root: pathlib.Path, store: Store | None = None) -> list[dict]:
+    """Merge BUILTIN + user's cached catalog-ports.json + bundled catalog/ports.json cleanly without duplicates."""
     seen: dict[str, dict] = {}
     for raw in ports.BUILTIN:
         cleaned = ports.clean(raw, raw.get('category', ''), 'Deck Library')
@@ -210,8 +210,16 @@ def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
             cleaned['supported_os'] = raw.get('supported_os') or cleaned.get('supported_os') or ['linux', 'windows']
             seen[cleaned['repository'].lower()] = cleaned
 
-    catalog_file = repo_root / 'catalog' / 'ports.json'
-    if catalog_file.is_file():
+    sources: list[pathlib.Path] = []
+    if store is not None:
+        cached_cat = store.root / 'catalog-ports.json'
+        if cached_cat.is_file():
+            sources.append(cached_cat)
+    bundled_cat = repo_root / 'catalog' / 'ports.json'
+    if bundled_cat.is_file():
+        sources.append(bundled_cat)
+
+    for catalog_file in sources:
         try:
             doc = json.loads(catalog_file.read_text(encoding='utf-8'))
             for raw in doc.get('apps', []):
@@ -222,6 +230,8 @@ def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
                 if key in seen:
                     if not seen[key].get('icon') and cleaned.get('icon'):
                         seen[key]['icon'] = cleaned['icon']
+                    if not seen[key].get('icon_fallback') and cleaned.get('icon_fallback'):
+                        seen[key]['icon_fallback'] = cleaned['icon_fallback']
                     continue
                 cleaned['platform'] = ports.platform_for(cleaned.get('list') or raw.get('category', '')) or cleaned.get('list') or 'PC'
                 seen[key] = cleaned
@@ -237,6 +247,108 @@ def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
 
     items.sort(key=sort_key)
     return items
+
+
+def _port_icon_cache_base(store: Store, item: dict) -> pathlib.Path | None:
+    import hashlib
+    from .port_patterns import CODENAME_REPOS, strip_port_noise
+    folder = store.root / 'catalog-icons'
+    url = item.get('icon') or ''
+    mapped = CODENAME_REPOS.get(str(item.get('repository', '')).strip().lower())
+    if not url:
+        platform = (mapped[1] if mapped else '') or ports.platform_for(item.get('list', '')) or item.get('platform') or ''
+        if not platform:
+            return None
+        resolved_title = (
+            item.get('cover_title')
+            or item.get('game_title')
+            or (mapped[0] if mapped else strip_port_noise(item.get('name', '')))
+        )
+        key = 'cover:' + platform + ':' + resolved_title
+    else:
+        key = url
+    return folder / hashlib.sha256(key.encode()).hexdigest()
+
+
+def _cached_port_icon(store: Store, item: dict) -> str:
+    base = _port_icon_cache_base(store, item)
+    if base is None:
+        return ''
+    for suffix in ('.png', '.jpg', '.webp', '.ico'):
+        cand = base.with_suffix(suffix)
+        if cand.is_file():
+            return str(cand)
+    return ''
+
+
+def _fetch_port_icon(store: Store, item: dict) -> str:
+    """Resolve and cache a port's real cover art into catalog-icons/."""
+    existing = _cached_port_icon(store, item)
+    if existing:
+        return existing
+    base = _port_icon_cache_base(store, item)
+    if base is None:
+        return ''
+    missing = base.with_suffix('.none')
+    if missing.is_file() and (time.time() - missing.stat().st_mtime) < 1800:
+        return ''
+
+    folder = store.root / 'catalog-icons'
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def save(data: bytes) -> str:
+        if data.startswith(b'\x89PNG'):
+            suffix = '.png'
+        elif data.startswith(b'\xff\xd8'):
+            suffix = '.jpg'
+        elif data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+            suffix = '.webp'
+        elif data[:4] == b'\x00\x00\x01\x00':
+            suffix = '.ico'
+        else:
+            raise ValueError('imagen no reconocida')
+        target = base.with_suffix(suffix)
+        target.write_bytes(data)
+        missing.unlink(missing_ok=True)
+        return str(target)
+
+    from . import cover_provider
+    from .port_patterns import CODENAME_REPOS, strip_port_noise
+
+    for candidate in dict.fromkeys(filter(None, (item.get('icon'), item.get('icon_fallback')))):
+        try:
+            return save(cover_provider.request(candidate, limit=ports.ICON_LIMIT, timeout=10))
+        except (OSError, ValueError):
+            pass
+
+    mapped = CODENAME_REPOS.get(str(item.get('repository', '')).strip().lower())
+    platform = (mapped[1] if mapped else '') or ports.platform_for(item.get('list', '')) or item.get('platform') or ''
+    title = (
+        item.get('cover_title')
+        or item.get('game_title')
+        or (mapped[0] if mapped else strip_port_noise(item.get('name', '')))
+    )
+    if title:
+        search_plats = [platform] if platform else []
+        if platform == 'Switch 2':
+            search_plats.append('Switch')
+        for sp in dict.fromkeys(search_plats + ['']):
+            try:
+                rows = cover_provider.search(title, {'artwork_provider': 'automatic', '_artwork_platform': sp})
+                if not rows:
+                    continue
+                wanted = cover_provider.normalized(title)
+                row = next((r for r in rows if cover_provider.normalized(r.get('title', '')) == wanted), None) or rows[0]
+                if row and row.get('url'):
+                    return save(cover_provider.request(row['url'], limit=ports.ICON_LIMIT, timeout=10))
+            except (OSError, ValueError):
+                continue
+
+    try:
+        missing.write_bytes(b'retry-v3')
+    except OSError:
+        pass
+    return ''
 
 
 def _load_switch2_emulators(repo_root: pathlib.Path) -> dict:
@@ -320,7 +432,8 @@ class BridgeState:
         self.profiles_path = store.root / 'ui-profiles.json'
         self.receiver = None
         self.pairing_code = ''
-        self.catalog_cache = _load_catalog(repo_root)
+        self.catalog_cache = _load_catalog(repo_root, store)
+        self.catalog_by_repo = {c['repository'].lower(): c for c in self.catalog_cache}
         self.switch2_emulators = _load_switch2_emulators(repo_root)
         self.demo_items = [dict(x) for x in DEMO_LIBRARY]
         self.jobs: dict[str, dict] = {}
@@ -340,19 +453,64 @@ class BridgeState:
         except Exception:
             self.receiver = None
 
+    def _format_updates(self, raw: dict) -> list[dict]:
+        from . import updates
+        rows = updates.summary(raw or {}) if hasattr(updates, 'summary') else []
+        entries = self.store.load()
+        cover_by_repo: dict[str, str] = {}
+        cover_by_name: dict[str, str] = {}
+        for e in entries:
+            c = _resolve_cover(e)
+            if not c:
+                continue
+            repo = str((e.metadata or {}).get('port_repository') or (e.metadata or {}).get('repository') or '').lower()
+            if repo:
+                cover_by_repo[repo] = c
+            cover_by_name[e.name.strip().lower()] = c
+
+        formatted: list[dict] = []
+        for idx, row in enumerate(rows):
+            if not isinstance(row, (list, tuple)) or len(row) < 3:
+                continue
+            kind, label, data = str(row[0]), str(row[1]), row[2] if isinstance(row[2], dict) else {}
+            repo = str(data.get('repository') or '')
+            name = str(data.get('name') or ('Deck Library' if kind == 'app' else label))
+            installed = str(data.get('installed') or (__version__ if kind == 'app' else ''))
+            latest = str(data.get('latest') or data.get('version') or '')
+            page = str(data.get('page') or (f'https://github.com/{repo}/releases' if repo else ''))
+            notes_raw = str(data.get('notes') or '')
+            notes_clean = updates.notes_text(notes_raw)[:420] if hasattr(updates, 'notes_text') and notes_raw else notes_raw[:420]
+            cover = cover_by_repo.get(repo.lower()) or cover_by_name.get(name.strip().lower()) or ''
+            if not cover and repo.lower() in self.catalog_by_repo:
+                cover = _cached_port_icon(self.store, self.catalog_by_repo[repo.lower()])
+            formatted.append({
+                'id': f'{kind}:{repo or name}:{idx}',
+                'kind': kind,
+                'name': name,
+                'label': label,
+                'installed': installed,
+                'latest': latest,
+                'repository': repo,
+                'page': page,
+                'notes': notes_clean,
+                'cover_path': cover,
+                'can_update': kind in ('catalog', 'port') and bool(repo),
+            })
+        return formatted
+
     def _load_cached_updates(self):
         if self.demo:
-            self.updates_cache = {'items': []}
+            self.updates_cache = {'raw': {}, 'items': []}
             return
         try:
             from . import updates
             cached = updates.cached(self.store) or {}
             self.updates_cache = {
                 'raw': cached,
-                'items': updates.summary(cached) if hasattr(updates, 'summary') else [],
+                'items': self._format_updates(cached),
             }
         except Exception:
-            self.updates_cache = {'items': []}
+            self.updates_cache = {'raw': {}, 'items': []}
 
     def _favorites(self) -> set[str]:
         try:
@@ -410,6 +568,14 @@ class BridgeState:
         entries = self.store.load()
         if self.demo:
             return self.demo_items
+        try:
+            from . import library_view
+            cfg = load_app_settings(self.store)
+            prefer_ports = bool(cfg.get('prefer_ports', True))
+            exclusions = tuple(cfg.get('association_exclusions') or ())
+            entries, _ = library_view.visible_entries(entries, prefer_ports=prefer_ports, association_exclusions=exclusions)
+        except Exception:
+            entries = [e for e in entries if not (e.metadata or {}).get('library_app')]
         favs = self._favorites()
         profs = self._profiles()
         return [_entry_to_ui(e, favs, profs) for e in entries]
@@ -500,9 +666,7 @@ class BridgeState:
 
     def install_port(self, repository: str) -> dict:
         repo_key = repository.strip().lower()
-        item = next((c for c in self.catalog_cache if c['repository'].lower() == repo_key), None)
-        if item is None:
-            raise KeyError(repository)
+        item = self.catalog_by_repo.get(repo_key) or {'name': repository.strip(), 'repository': repository.strip()}
         with self.lock:
             existing_job = self.jobs.get(repo_key)
             if existing_job and existing_job.get('status') == 'running':
@@ -527,9 +691,16 @@ class BridgeState:
                 entry = ports.entry_for(folder, record)
                 if entry is not None:
                     self.store.merge([entry])
+                try:
+                    from . import updates
+                    if isinstance(record, dict) and record.get('tag'):
+                        updates.port_completed(self.store, item['repository'], record['tag'])
+                        self._load_cached_updates()
+                except Exception:
+                    pass
                 with self.lock:
                     self.jobs[repo_key]['status'] = 'done'
-                    self.jobs[repo_key]['message'] = 'Instalado y agregado a tu biblioteca.'
+                    self.jobs[repo_key]['message'] = 'Instalado y actualizado en tu biblioteca.'
             except Exception as exc:
                 with self.lock:
                     self.jobs[repo_key]['status'] = 'error'
@@ -540,12 +711,12 @@ class BridgeState:
 
     def check_updates_now(self) -> dict:
         if self.demo:
-            return {'count': 3, 'items': []}
+            return {'count': 0, 'items': []}
         from . import updates
         prefs = load_app_settings(self.store)
         entries = self.store.load()
         raw = updates.check_all(self.store, prefs, entries, force=True)
-        items = updates.summary(raw) if hasattr(updates, 'summary') else []
+        items = self._format_updates(raw)
         self.updates_cache = {'raw': raw, 'items': items}
         return {'count': len(items), 'items': items}
 
@@ -730,9 +901,37 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                         or q in (x.get('repository') or '').lower()
                         or q in (x.get('note') or '').lower()
                     ]
-                enriched = [{**x, 'installed': x['repository'].lower() in installed_repos} for x in items[:250]]
+                enriched = [
+                    {
+                        **x,
+                        'installed': x['repository'].lower() in installed_repos,
+                        'cover_path': _cached_port_icon(store, x),
+                    }
+                    for x in items[:250]
+                ]
                 platforms = sorted({x.get('platform') or 'PC' for x in state.catalog_cache})
                 self._send(200, {'total': len(items), 'platforms': platforms, 'items': enriched})
+                return
+            if parsed.path == '/api/port-art':
+                repo = (qs.get('repo', [''])[0] or '').strip().lower()
+                item = state.catalog_by_repo.get(repo)
+                if not item:
+                    self._send(404, {'error': 'Not found'})
+                    return
+                art_path = _cached_port_icon(store, item) or _fetch_port_icon(store, item)
+                if not art_path or not pathlib.Path(art_path).is_file():
+                    self._send(404, {'error': 'No cover'})
+                    return
+                p = pathlib.Path(art_path)
+                mime, _ = mimetypes.guess_type(str(p))
+                data = p.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', mime or 'application/octet-stream')
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Cache-Control', 'public, max-age=86400')
+                self.send_header('Access-Control-Allow-Origin', '*')
+                self.end_headers()
+                self.wfile.write(data)
                 return
             if parsed.path == '/api/art':
                 raw_path = (qs.get('path', [''])[0] or '').strip()

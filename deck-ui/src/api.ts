@@ -28,11 +28,26 @@ export interface CatalogPort {
   platform: string;
   list?: string;
   icon?: string;
+  cover_path?: string;
   note?: string;
   description?: string;
   supported_os?: string[];
   source?: string;
   installed?: boolean;
+}
+
+export interface UpdateItem {
+  id: string;
+  kind: 'app' | 'port' | 'catalog' | 'wii' | string;
+  name: string;
+  label: string;
+  installed: string;
+  latest: string;
+  repository: string;
+  page: string;
+  notes: string;
+  cover_path?: string;
+  can_update?: boolean;
 }
 
 export interface PortJob {
@@ -77,7 +92,7 @@ export interface AppState {
   sync: SyncStatus;
   switch2_emulators: { emulators: Switch2Emulator[] };
   updates_count: number;
-  updates_items?: Array<Record<string, unknown>>;
+  updates_items?: UpdateItem[];
   catalog_count: number;
   switch2_ports_count: number;
   battery_percent?: number | null;
@@ -167,11 +182,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   }
 }
 
+export function artPathSrc(path?: string): string | undefined {
+  if (path && bridge) {
+    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(path)}&token=${encodeURIComponent(bridge.token)}`;
+  }
+  return undefined;
+}
+
 export function coverSrc(game: GameItem): string | undefined {
   if (game.cover_url) return game.cover_url;
-  if (game.cover_path && bridge) {
-    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(game.cover_path)}&token=${encodeURIComponent(bridge.token)}`;
+  return artPathSrc(game.cover_path);
+}
+
+export function portCoverSrc(port: CatalogPort): string | undefined {
+  if (port.cover_path) return artPathSrc(port.cover_path);
+  if (bridge && port.repository) {
+    return `http://127.0.0.1:${bridge.port}/api/port-art?repo=${encodeURIComponent(port.repository)}&token=${encodeURIComponent(bridge.token)}`;
   }
+  if (port.icon) return port.icon;
   return undefined;
 }
 
@@ -223,7 +251,7 @@ export async function fetchJobs() {
 }
 
 export async function checkUpdatesNow() {
-  return request<{ count: number; items: Array<Record<string, unknown>> }>('/api/updates/check', { method: 'POST' });
+  return request<{ count: number; items: UpdateItem[] }>('/api/updates/check', { method: 'POST' });
 }
 
 export async function openClassicGtk() {
