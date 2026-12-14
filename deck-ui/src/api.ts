@@ -46,8 +46,16 @@ export interface UpdateItem {
   repository: string;
   page: string;
   notes: string;
+  notes_full?: string;
   cover_path?: string;
   can_update?: boolean;
+}
+
+export interface PortDetailData extends CatalogPort {
+  installed_tag?: string;
+  installed_folder?: string;
+  game_id?: string;
+  requirements?: Array<{ ok: boolean | null; text: string }>;
 }
 
 export interface PortJob {
@@ -55,6 +63,7 @@ export interface PortJob {
   name: string;
   status: 'running' | 'done' | 'error';
   message: string;
+  game_id?: string;
 }
 
 export interface Switch2Emulator {
@@ -80,6 +89,8 @@ export interface SyncStatus {
   peer_name: string;
   endpoint: string;
   pairing_code: string;
+  received_folders?: string[];
+  transfer?: { active: boolean; done: number; total: number; last_received?: string };
   error?: string;
 }
 
@@ -356,6 +367,25 @@ export async function setGameHidden(id: string, hidden: boolean) {
 
 export async function fetchHiddenGames() {
   return request<{ items: HiddenGame[] }>('/api/hidden');
+}
+
+export async function fetchPortDetail(repo: string) {
+  return request<PortDetailData>(`/api/port/detail?repo=${encodeURIComponent(repo)}`);
+}
+
+export async function fetchUpdateNotes(repo: string, tag = '') {
+  const qs = new URLSearchParams({ repo });
+  if (tag) qs.set('tag', tag);
+  return request<{ repository: string; name: string; installed: string; latest: string; page: string; notes_full: string }>(
+    `/api/updates/notes?${qs.toString()}`
+  );
+}
+
+export async function fetchMissingCovers(fixAspect = false) {
+  return request<{ updated: number; still_missing: number; library: GameItem[] }>('/api/library/fetch-covers', {
+    method: 'POST',
+    body: JSON.stringify({ fix_aspect: fixAspect }),
+  });
 }
 
 export async function launchGame(id: string) {

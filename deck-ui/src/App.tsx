@@ -35,6 +35,7 @@ import {
   type GameItem,
   type GamePreset,
   type HiddenGame,
+  type PortDetailData,
   type PortJob,
   type Preferences,
   type SystemStatus,
@@ -48,7 +49,10 @@ import {
   fetchGameDetail,
   fetchHiddenGames,
   fetchJobs,
+  fetchMissingCovers,
+  fetchPortDetail,
   fetchState,
+  fetchUpdateNotes,
   getSystemStatus,
   installPort,
   launchGame,
@@ -113,9 +117,11 @@ const EMPTY_STATE: AppState = {
 const CoverGraphic = React.memo(function CoverGraphic({
   game,
   showPlayPill = false,
+  onQuickPlay,
 }: {
   game: GameItem;
   showPlayPill?: boolean;
+  onQuickPlay?: (game: GameItem) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [isPortrait, setIsPortrait] = useState(true);
@@ -159,7 +165,17 @@ const CoverGraphic = React.memo(function CoverGraphic({
         </div>
       )}
       {showPlayPill && (
-        <span className="cover-play-pill">
+        <span
+          className="cover-play-pill"
+          role="button"
+          tabIndex={-1}
+          onClick={(e) => {
+            if (onQuickPlay) {
+              e.stopPropagation();
+              onQuickPlay(game);
+            }
+          }}
+        >
           <Play size={12} fill="currentColor" /> Play
         </span>
       )}
@@ -327,6 +343,11 @@ export default function App() {
   const [coverCandidates, setCoverCandidates] = useState<CoverCandidate[]>([]);
   const [coverSearching, setCoverSearching] = useState(false);
   const [hiddenGames, setHiddenGames] = useState<HiddenGame[]>([]);
+  const [selectedPort, setSelectedPort] = useState<PortDetailData | null>(null);
+  const [selectedUpdate, setSelectedUpdate] = useState<UpdateItem | null>(null);
+  const [updateChangelog, setUpdateChangelog] = useState<string>('');
+  const [changelogLoading, setChangelogLoading] = useState(false);
+  const [autofillingCovers, setAutofillingCovers] = useState(false);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   );
@@ -497,12 +518,66 @@ export default function App() {
       });
       setJobs(map);
       if (finishedAny) {
-        const live = await fetchState();
+        const [live, catRes] = await Promise.all([
+          fetchState(),
+          fetchCatalog(portFilter, tab === 'ports' ? search : ''),
+        ]);
         if (live) setState(live);
+        if (catRes) {
+          setCatalog(catRes.items);
+          setCatalogTotal(catRes.total);
+        }
+        if (selectedPort) {
+          const freshPort = await fetchPortDetail(selectedPort.repository);
+          if (freshPort) setSelectedPort(freshPort);
+        }
       }
     }, 1200);
     return () => window.clearInterval(id);
-  }, [jobs, showToast]);
+  }, [jobs, portFilter, search, selectedPort, showToast, tab]);
+
+  const handleOpenPortDetail = useCallback(async (port: CatalogPort) => {
+    sound.confirmChime();
+    setSelectedPort(port);
+    const full = await fetchPortDetail(port.repository);
+    if (full) setSelectedPort(full);
+  }, []);
+
+  const handleOpenUpdateDetail = useCallback(async (item: UpdateItem) => {
+    sound.confirmChime();
+    setSelectedUpdate(item);
+    setUpdateChangelog(item.notes_full || item.notes || '');
+    if (!item.notes_full && item.repository) {
+      setChangelogLoading(true);
+      try {
+        const res = await fetchUpdateNotes(item.repository, item.latest);
+        if (res?.notes_full) setUpdateChangelog(res.notes_full);
+      } finally {
+        setChangelogLoading(false);
+      }
+    }
+  }, []);
+
+  const handleAutofillCovers = useCallback(
+    async (fixAspect = false) => {
+      sound.confirmChime();
+      setAutofillingCovers(true);
+      try {
+        const res = await fetchMissingCovers(fixAspect);
+        if (res) {
+          setState((prev) => ({ ...prev, library: res.library }));
+          showToast(
+            res.updated > 0
+              ? `${res.updated} portadas descargadas automáticamente.`
+              : 'Todas las portadas posibles ya están actualizadas.'
+          );
+        }
+      } finally {
+        setAutofillingCovers(false);
+      }
+    },
+    [showToast]
+  );
 
   const handleProfile = useCallback(
     async (game: GameItem, profile: GameItem['profile']) => {
@@ -793,6 +868,7 @@ export default function App() {
 
   const inSteamCount = useMemo(() => state.library.filter((g) => g.in_steam).length, [state.library]);
   const platformCount = useMemo(() => new Set(state.library.map((g) => g.platform)).size, [state.library]);
+  const missingCoversCount = useMemo(() => state.library.filter((g) => !g.cover_path && !g.cover_url).length, [state.library]);
   const updateItems: UpdateItem[] = state.updates_items || [];
 
   return (
@@ -1194,7 +1270,7 @@ export default function App() {
                     setSelectedGameId(game.id);
                   }}
                 >
-                  <CoverGraphic game={game} showPlayPill />
+                  <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
                   <div className="card-meta">
                     <strong>{game.name}</strong>
                     <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
@@ -1244,6 +1320,17 @@ export default function App() {
 
               <div className="toolbar-right">
                 <span className="toolbar-count">{filteredLibrary.length} juegos</span>
+                {missingCoversCount > 0 && (
+                  <button
+                    type="button"
+                    className="console-picker-btn"
+                    disabled={autofillingCovers}
+                    onClick={() => void handleAutofillCovers(false)}
+                  >
+                    <Image size={14} />
+                    <span>{autofillingCovers ? 'Buscando…' : `Completar portadas (${missingCoversCount})`}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="console-picker-btn"
@@ -1267,7 +1354,7 @@ export default function App() {
                     setSelectedGameId(game.id);
                   }}
                 >
-                  <CoverGraphic game={game} showPlayPill />
+                  <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
                   <div className="card-meta">
                     <strong>{game.name}</strong>
                     <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
@@ -1328,8 +1415,9 @@ export default function App() {
                 return (
                   <article
                     key={port.repository}
-                    className="port-card-rich"
+                    className="port-card-rich clickable"
                     style={{ ['--card-accent' as string]: col }}
+                    onClick={() => void handleOpenPortDetail(port)}
                   >
                     <PortCoverThumb
                       title={displayName}
@@ -1361,7 +1449,10 @@ export default function App() {
                               className="btn-tactile btn-play-glow"
                               style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
                               disabled={job?.status === 'running'}
-                              onClick={() => void handleInstallPort(port.repository, displayName)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleInstallPort(port.repository, displayName);
+                              }}
                             >
                               <Download size={13} /> {job?.status === 'running' ? '…' : t.installPort}
                             </button>
@@ -1370,7 +1461,8 @@ export default function App() {
                             type="button"
                             className="btn-tactile"
                             style={{ height: 32, padding: '0 10px', fontSize: '0.76rem' }}
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               sound.confirmChime();
                               void openExternal(repoUrl);
                             }}
@@ -1430,6 +1522,18 @@ export default function App() {
                   <strong>{state.sync.pairing_code || '— — — — — —'}</strong>
                 </div>
               </div>
+              {state.sync.received_folders && state.sync.received_folders.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <strong style={{ fontSize: '0.86rem', fontFamily: 'var(--font-display)' }}>
+                    Carpetas recibidas desde Deckstop ({state.sync.received_folders.length})
+                  </strong>
+                  <div className="tech-tags" style={{ marginTop: 8 }}>
+                    {state.sync.received_folders.map((folder) => (
+                      <span key={folder} className="tech-tag">{folder}</span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         ) : tab === 'tools' ? (
@@ -1437,6 +1541,27 @@ export default function App() {
             <div className="section-head">
               <div>
                 <h1>{t.toolsTitle}</h1>
+              </div>
+            </div>
+            <div className="glass-panel" style={{ marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                    <Image size={18} color="#22d3ee" />
+                    <strong>Portadas automáticas (2:3 verticales)</strong>
+                  </div>
+                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
+                    Descarga portadas faltantes y corrige carátulas apaisadas o de baja resolución usando SteamGridDB y Libretro.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-tactile btn-accent-glow"
+                  disabled={autofillingCovers}
+                  onClick={() => void handleAutofillCovers(true)}
+                >
+                  <Image size={15} /> {autofillingCovers ? 'Descargando portadas…' : 'Completar y normalizar portadas'}
+                </button>
               </div>
             </div>
             <div className="glass-panel" style={{ marginBottom: 16 }}>
@@ -1551,7 +1676,12 @@ export default function App() {
                     const cover = artPathSrc(item.cover_path);
                     const plat = item.kind === 'wii' ? 'Wii' : item.kind === 'app' ? 'Linux' : 'PC';
                     return (
-                      <article key={item.id} className="port-card-rich" style={{ ['--card-accent' as string]: '#38bdf8' }}>
+                      <article
+                        key={item.id}
+                        className="port-card-rich clickable"
+                        style={{ ['--card-accent' as string]: '#38bdf8' }}
+                        onClick={() => void handleOpenUpdateDetail(item)}
+                      >
                         <PortCoverThumb title={item.name} platform={plat} src={cover} />
                         <div className="port-card-body">
                           <div className="port-card-top">
@@ -1565,7 +1695,7 @@ export default function App() {
                           <h3>{item.name}</h3>
                           <p>{item.notes || item.label}</p>
                           <div className="port-card-foot">
-                            <span className="repo-code">{job?.message || item.repository || item.label}</span>
+                            <span className="repo-code">{job?.message || 'Tocá para ver changelog completo'}</span>
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                               {item.can_update ? (
                                 <button
@@ -1573,7 +1703,10 @@ export default function App() {
                                   className="btn-tactile btn-play-glow"
                                   style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
                                   disabled={job?.status === 'running'}
-                                  onClick={() => void handleInstallPort(item.repository, item.name)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleInstallPort(item.repository, item.name);
+                                  }}
                                 >
                                   <Download size={13} /> {job?.status === 'running' ? 'Actualizando…' : 'Actualizar'}
                                 </button>
@@ -1582,7 +1715,8 @@ export default function App() {
                                   type="button"
                                   className="btn-tactile btn-accent-glow"
                                   style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
-                                  onClick={async () => {
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
                                     sound.confirmChime();
                                     await openClassicGtk();
                                     showToast('Abriendo asistente de actualización WiiCompiled…');
@@ -1596,7 +1730,8 @@ export default function App() {
                                   type="button"
                                   className="btn-tactile"
                                   style={{ height: 32, padding: '0 10px', fontSize: '0.76rem' }}
-                                  onClick={() => {
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     sound.confirmChime();
                                     void openExternal(item.page);
                                   }}
@@ -1752,6 +1887,192 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* PORT DETAIL MODAL */}
+      {selectedPort && (
+        <div className="modal-backdrop" onClick={() => setSelectedPort(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span className="port-platform-label">
+                <ConsoleIcon platform={selectedPort.platform} size={16} />
+                <span>{selectedPort.platform}</span>
+                {selectedPort.installed_tag && <span>· {selectedPort.installed_tag}</span>}
+              </span>
+              <button type="button" className="console-picker-btn" onClick={() => setSelectedPort(null)}>
+                <X size={14} /> Cerrar
+              </button>
+            </div>
+
+            <div className="modal-hero">
+              <PortCoverThumb
+                title={selectedPort.game_title || selectedPort.name}
+                platform={selectedPort.platform}
+                src={portCoverSrc(selectedPort)}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.45rem' }}>
+                  {selectedPort.game_title || selectedPort.name}
+                </h2>
+                <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                  {selectedPort.note || selectedPort.description || selectedPort.name}
+                </p>
+                <div className="tech-tags">
+                  <span className="tech-tag">{selectedPort.repository}</span>
+                  {(selectedPort.supported_os || ['linux', 'windows']).map((osName) => (
+                    <span key={osName} className="tech-tag">{osName}</span>
+                  ))}
+                  {selectedPort.installed && <span className="tech-tag verified">✓ Instalado</span>}
+                </div>
+              </div>
+            </div>
+
+            {selectedPort.requirements && selectedPort.requirements.length > 0 && (
+              <div className="glass-panel" style={{ padding: '12px 16px', gap: 6 }}>
+                <strong style={{ fontSize: '0.84rem', fontFamily: 'var(--font-display)' }}>Requisitos y archivos originales</strong>
+                {selectedPort.requirements.map((r, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      fontSize: '0.82rem',
+                      color: r.ok === true ? '#86efac' : r.ok === false ? '#fbbf24' : 'var(--dim)',
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {r.ok === true ? '✓' : r.ok === false ? '!' : '•'} {r.text}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {jobs[selectedPort.repository.toLowerCase()] && (
+              <div className="pill-glass" style={{ justifyContent: 'space-between', padding: '10px 14px' }}>
+                <span>{jobs[selectedPort.repository.toLowerCase()].message}</span>
+                <strong>{jobs[selectedPort.repository.toLowerCase()].status}</strong>
+              </div>
+            )}
+
+            <div className="action-row" style={{ justifyContent: 'flex-end' }}>
+              {selectedPort.game_id && (
+                <button
+                  type="button"
+                  className="btn-tactile btn-play-glow"
+                  onClick={() => {
+                    const gid = selectedPort.game_id!;
+                    setSelectedPort(null);
+                    setTab('library');
+                    setSelectedGameId(gid);
+                  }}
+                >
+                  <Play size={16} fill="currentColor" /> Abrir en Biblioteca
+                </button>
+              )}
+              <button
+                type="button"
+                className={selectedPort.installed ? 'btn-tactile' : 'btn-tactile btn-play-glow'}
+                disabled={jobs[selectedPort.repository.toLowerCase()]?.status === 'running'}
+                onClick={() => void handleInstallPort(selectedPort.repository, selectedPort.game_title || selectedPort.name)}
+              >
+                <Download size={16} />
+                {jobs[selectedPort.repository.toLowerCase()]?.status === 'running'
+                  ? 'Instalando…'
+                  : selectedPort.installed
+                    ? 'Reinstalar / Actualizar'
+                    : t.installPort}
+              </button>
+              <button
+                type="button"
+                className="btn-tactile"
+                onClick={() => {
+                  sound.confirmChime();
+                  const repoUrl = selectedPort.repository.startsWith('web/longshot')
+                    ? 'https://git.magicbean.dev/MagicBeanDev/Longshot'
+                    : `https://github.com/${selectedPort.repository}`;
+                  void openExternal(repoUrl);
+                }}
+              >
+                <ExternalLink size={15} /> GitHub
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UPDATE CHANGELOG MODAL */}
+      {selectedUpdate && (
+        <div className="modal-backdrop" onClick={() => setSelectedUpdate(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <span className="pill-glass" style={{ padding: '5px 11px', fontSize: '0.78rem' }}>
+                {selectedUpdate.installed || 'Instalado'} <ArrowRight size={12} /> <strong style={{ color: '#4ade80' }}>{selectedUpdate.latest}</strong>
+              </span>
+              <button type="button" className="console-picker-btn" onClick={() => setSelectedUpdate(null)}>
+                <X size={14} /> Cerrar
+              </button>
+            </div>
+
+            <div className="modal-hero">
+              <PortCoverThumb
+                title={selectedUpdate.name}
+                platform={selectedUpdate.kind === 'wii' ? 'Wii' : selectedUpdate.kind === 'app' ? 'Linux' : 'PC'}
+                src={artPathSrc(selectedUpdate.cover_path)}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.4rem' }}>
+                  {selectedUpdate.name}
+                </h2>
+                <span className="repo-code">{selectedUpdate.repository || selectedUpdate.label}</span>
+              </div>
+            </div>
+
+            <div>
+              <strong style={{ display: 'block', marginBottom: 8, fontSize: '0.88rem', fontFamily: 'var(--font-display)' }}>
+                Notas de la versión (Changelog)
+              </strong>
+              <pre className="modal-changelog">
+                {changelogLoading ? 'Cargando changelog completo…' : (updateChangelog || 'Sin notas detalladas publicadas en esta versión.')}
+              </pre>
+            </div>
+
+            <div className="action-row" style={{ justifyContent: 'flex-end' }}>
+              {selectedUpdate.can_update ? (
+                <button
+                  type="button"
+                  className="btn-tactile btn-play-glow"
+                  disabled={jobs[selectedUpdate.repository.toLowerCase()]?.status === 'running'}
+                  onClick={() => void handleInstallPort(selectedUpdate.repository, selectedUpdate.name)}
+                >
+                  <Download size={16} />
+                  {jobs[selectedUpdate.repository.toLowerCase()]?.status === 'running' ? 'Actualizando…' : 'Actualizar ahora'}
+                </button>
+              ) : selectedUpdate.kind === 'wii' ? (
+                <button
+                  type="button"
+                  className="btn-tactile btn-accent-glow"
+                  onClick={async () => {
+                    sound.confirmChime();
+                    await openClassicGtk();
+                    showToast('Abriendo asistente de actualización WiiCompiled…');
+                  }}
+                >
+                  <Wrench size={15} /> Abrir asistente WiiCompiled
+                </button>
+              ) : null}
+              {selectedUpdate.page && (
+                <button
+                  type="button"
+                  className="btn-tactile"
+                  onClick={() => {
+                    sound.confirmChime();
+                    void openExternal(selectedUpdate.page);
+                  }}
+                >
+                  <ExternalLink size={15} /> Ver en GitHub
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="toast-banner" role="status">

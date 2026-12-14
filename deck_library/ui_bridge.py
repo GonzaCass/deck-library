@@ -459,26 +459,48 @@ def _preset_slot(name: str) -> str:
     return 'balanced'
 
 
-def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict) -> dict:
+def _is_non_game_artifact(entry: Entry) -> bool:
+    """Filter out old Deck Library Codex/dev checkouts and dead updater shortcuts."""
     meta = entry.metadata or {}
+    if meta.get('library_app'):
+        return True
+    name_low = (entry.name or '').strip().lower()
+    src_low = (getattr(entry, 'source', '') or '').strip().lower()
+    if name_low.startswith('deck library') or '/deck-library-' in src_low or '/decklibrary' in src_low:
+        return True
+    if name_low.endswith('updater.exe') and src_low and not pathlib.Path(entry.source).exists():
+        return True
+    return False
+
+
+def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict, store: Store | None = None, catalog_by_repo: dict | None = None) -> dict:
+    meta = entry.metadata or {}
+    repo = str(meta.get('port_repository') or meta.get('repository') or '')
+    cat_item = (catalog_by_repo or {}).get(repo.lower()) if repo else None
+    platform = entry.platform or 'Linux'
+    if (entry.kind == 'port' or repo) and platform in ('Linux', 'PC', ''):
+        platform = str(meta.get('console_platform') or (cat_item or {}).get('platform') or platform)
+    cover = _resolve_cover(entry)
+    if not cover and cat_item and store is not None:
+        cover = _cached_port_icon(store, cat_item)
     return {
         'id': entry.id,
         'name': entry.name,
-        'platform': entry.platform or 'Linux',
+        'platform': platform,
         'kind': entry.kind or 'game',
         'favorite': entry.id in favorites,
-        'version': str(meta.get('version') or ''),
+        'version': str(meta.get('port_tag') or meta.get('version') or ''),
         'size_gb': meta.get('size_gb'),
         'fps': meta.get('fps') or '60 FPS',
-        'badge': f'{(entry.platform or "LINUX").upper()} · {"PORT NATIVO" if entry.kind == "port" else "EMULADO"}',
+        'badge': f'{platform.upper()} · {"PORT NATIVO" if entry.kind == "port" else "EMULADO"}',
         'profile': profiles.get(entry.id, 'balanced'),
         'synced': bool(meta.get('deckstop_source') or meta.get('synced')),
         'in_steam': bool(meta.get('steam_appid')),
         'verified': bool(meta.get('verified', True)),
         'tags': [t for t in [meta.get('adapter') or 'Vulkan', 'Steam Deck'] if t],
-        'repository': meta.get('port_repository') or meta.get('repository') or '',
-        'cover_path': _resolve_cover(entry),
-        'note': meta.get('note') or '',
+        'repository': repo,
+        'cover_path': cover,
+        'note': meta.get('note') or (cat_item or {}).get('note') or '',
     }
 
 
@@ -496,9 +518,19 @@ class BridgeState:
         self.switch2_emulators = _load_switch2_emulators(repo_root)
         self.demo_items = [dict(x) for x in DEMO_LIBRARY]
         self.jobs: dict[str, dict] = {}
+        self.transfer_state: dict = {'active': False, 'done': 0, 'total': 0, 'last_received': ''}
         self.updates_cache: dict = {}
         self._load_cached_updates()
         self._autostart_deckstop_receiver()
+
+    def _on_transfer_progress(self, done: int, total: int):
+        with self.lock:
+            self.transfer_state = {'active': done < total, 'done': int(done), 'total': int(total), 'last_received': self.transfer_state.get('last_received', '')}
+
+    def _on_transfer_completed(self, entry):
+        with self.lock:
+            name = getattr(entry, 'name', '') or 'Transferencia recibida'
+            self.transfer_state = {'active': False, 'done': 0, 'total': 0, 'last_received': name}
 
     def _autostart_deckstop_receiver(self):
         if self.demo:
@@ -508,7 +540,12 @@ class BridgeState:
             return
         try:
             from .lan_transfer import Receiver
-            self.receiver = Receiver(self.store, persistent=True).start()
+            self.receiver = Receiver(
+                self.store,
+                persistent=True,
+                progress=self._on_transfer_progress,
+                completed=self._on_transfer_completed,
+            ).start()
         except Exception:
             self.receiver = None
 
@@ -538,7 +575,8 @@ class BridgeState:
             latest = str(data.get('latest') or data.get('version') or '')
             page = str(data.get('page') or (f'https://github.com/{repo}/releases' if repo else ''))
             notes_raw = str(data.get('notes') or '')
-            notes_clean = updates.notes_text(notes_raw)[:420] if hasattr(updates, 'notes_text') and notes_raw else notes_raw[:420]
+            notes_full = updates.notes_text(notes_raw)[:8000] if hasattr(updates, 'notes_text') and notes_raw else notes_raw[:8000]
+            notes_clean = notes_full[:380]
             cover = cover_by_repo.get(repo.lower()) or cover_by_name.get(name.strip().lower()) or ''
             if not cover and repo.lower() in self.catalog_by_repo:
                 cover = _cached_port_icon(self.store, self.catalog_by_repo[repo.lower()])
@@ -552,6 +590,7 @@ class BridgeState:
                 'repository': repo,
                 'page': page,
                 'notes': notes_clean,
+                'notes_full': notes_full,
                 'cover_path': cover,
                 'can_update': kind in ('catalog', 'port') and bool(repo),
             })
@@ -639,9 +678,10 @@ class BridgeState:
             entries = [e for e in entries if not (e.metadata or {}).get('library_app')]
         if hidden_ids:
             entries = [e for e in entries if e.id not in hidden_ids]
+        entries = [e for e in entries if not _is_non_game_artifact(e)]
         favs = self._favorites()
         profs = self._profiles()
-        return [_entry_to_ui(e, favs, profs) for e in entries]
+        return [_entry_to_ui(e, favs, profs, self.store, self.catalog_by_repo) for e in entries]
 
     def hidden_games(self) -> list[dict]:
         try:
@@ -916,6 +956,7 @@ class BridgeState:
                 'name': item.get('game_title') or item['name'],
                 'status': 'running',
                 'message': 'Descargando última versión…',
+                'game_id': '',
                 'started_at': time.time(),
             }
             self.jobs[repo_key] = job
@@ -928,9 +969,38 @@ class BridgeState:
                 install_root = ports.ports_root()
                 record = ports.install(item, self.store, install_root, progress)
                 folder = ports.folder_for(record)
-                entry = ports.entry_for(folder, record)
-                if entry is not None:
-                    self.store.merge([entry], overwrite=False)
+                new_entries = []
+                if hasattr(ports, 'entries_for'):
+                    new_entries = list(ports.entries_for(folder, record) or [])
+                if not new_entries:
+                    single = ports.entry_for(folder, record)
+                    if single is not None:
+                        new_entries = [single]
+                cover_path = _cached_port_icon(self.store, item) or _fetch_port_icon(self.store, item)
+                console_plat = item.get('platform') or ''
+                first_id = ''
+                if new_entries:
+                    for e in new_entries:
+                        if console_plat:
+                            e.metadata['console_platform'] = console_plat
+                        if item.get('note') and not e.metadata.get('note'):
+                            e.metadata['note'] = item['note']
+                        if cover_path and not getattr(e, 'cover', ''):
+                            e.cover = cover_path
+                    merged = self.store.merge(new_entries, overwrite=False)
+                    # Find merged entry ID so the UI can jump straight to it & put it at top of Inicio
+                    for m in merged:
+                        if str((m.metadata or {}).get('port_repository') or '').lower() == repo_key:
+                            first_id = m.id
+                            break
+                    if not first_id and new_entries:
+                        first_id = new_entries[0].id
+                    if first_id:
+                        try:
+                            from . import history
+                            history.record(self.store, first_id)
+                        except Exception:
+                            pass
                 try:
                     from . import updates
                     if isinstance(record, dict) and record.get('tag'):
@@ -940,7 +1010,8 @@ class BridgeState:
                     pass
                 with self.lock:
                     self.jobs[repo_key]['status'] = 'done'
-                    self.jobs[repo_key]['message'] = 'Instalado y actualizado en tu biblioteca.'
+                    self.jobs[repo_key]['game_id'] = first_id
+                    self.jobs[repo_key]['message'] = 'Instalado y agregado a tu biblioteca.'
             except Exception as exc:
                 with self.lock:
                     self.jobs[repo_key]['status'] = 'error'
@@ -948,6 +1019,119 @@ class BridgeState:
 
         threading.Thread(target=work, daemon=True).start()
         return job
+
+    def port_detail(self, repository: str) -> dict:
+        repo_key = repository.strip().lower()
+        item = self.catalog_by_repo.get(repo_key)
+        if not item:
+            raise KeyError(repository)
+        records_map = {k.lower(): v for k, v in (ports.records(self.store) or {}).items()}
+        rec = records_map.get(repo_key)
+        entries = self.store.load()
+        games_pairs = [(e.name, getattr(e, 'source', '')) for e in entries]
+        reqs = []
+        try:
+            for ok_flag, text in (ports.requirements(item, games_pairs) or []):
+                reqs.append({'ok': ok_flag, 'text': str(text)})
+        except Exception:
+            pass
+        game_id = ''
+        for e in entries:
+            if str((e.metadata or {}).get('port_repository') or '').lower() == repo_key:
+                game_id = e.id
+                break
+        return {
+            **item,
+            'installed': bool(rec or game_id),
+            'installed_tag': str((rec or {}).get('tag') or ''),
+            'installed_folder': str(ports.folder_for(rec)) if rec else '',
+            'game_id': game_id,
+            'cover_path': _cached_port_icon(self.store, item),
+            'requirements': reqs,
+        }
+
+    def update_notes(self, repository: str, tag: str = '') -> dict:
+        from . import updates
+        repo_low = repository.strip().lower()
+        cached_items = self.updates_cache.get('items') or []
+        match = next((u for u in cached_items if str(u.get('repository', '')).lower() == repo_low), None)
+        notes_full = (match or {}).get('notes_full') or ''
+        if not notes_full and repository:
+            try:
+                raw_md = updates.release_notes({'repository': repository, 'latest': tag or (match or {}).get('latest', '')})
+                notes_full = updates.notes_text(raw_md) if raw_md else ''
+            except Exception:
+                notes_full = ''
+        return {
+            'repository': repository,
+            'name': (match or {}).get('name') or repository,
+            'installed': (match or {}).get('installed') or '',
+            'latest': tag or (match or {}).get('latest') or '',
+            'page': (match or {}).get('page') or (f'https://github.com/{repository}/releases' if repository else ''),
+            'notes_full': notes_full or 'Sin notas de publicación detalladas en GitHub.',
+        }
+
+    def fetch_missing_covers(self, fix_aspect: bool = False) -> dict:
+        from . import cover_provider
+        import struct
+
+        def is_bad_aspect(path_str: str) -> bool:
+            try:
+                data = pathlib.Path(path_str).read_bytes()
+                w = h = 0
+                if data[:8] == b'\x89PNG\r\n\x1a\n':
+                    w, h = struct.unpack('>II', data[16:24])
+                elif data[:2] == b'\xff\xd8':
+                    i = 2
+                    while i < len(data) - 9 and data[i] == 0xff:
+                        m = data[i + 1]
+                        if m in (0xC0, 0xC1, 0xC2):
+                            h, w = struct.unpack('>HH', data[i + 5:i + 9])
+                            break
+                        ln = struct.unpack('>H', data[i + 2:i + 4])[0]
+                        i += 2 + ln
+                if not h:
+                    return False
+                return w < 220 or (w / h) > 1.25
+            except Exception:
+                return False
+
+        prefs = load_app_settings(self.store)
+        entries = self.store.load()
+        updated = 0
+        still_missing = 0
+        for e in entries:
+            if _is_non_game_artifact(e):
+                continue
+            cur = _resolve_cover(e)
+            needs = (not cur) or (fix_aspect and is_bad_aspect(cur))
+            if not needs:
+                continue
+            repo = str((e.metadata or {}).get('port_repository') or '').lower()
+            if repo and repo in self.catalog_by_repo:
+                port_art = _cached_port_icon(self.store, self.catalog_by_repo[repo]) or _fetch_port_icon(self.store, self.catalog_by_repo[repo])
+                if port_art:
+                    e.cover = port_art
+                    updated += 1
+                    continue
+            try:
+                title = cover_provider.title_for(e)
+                plat = str((e.metadata or {}).get('console_platform') or e.platform or '')
+                rows = cover_provider.search(title, {**prefs, '_artwork_platform': plat}, merge=True)
+                # Prefer vertical 2:3 grids (SteamGridDB) over square/wide
+                rows = sorted(rows or [], key=lambda r: (0 if r.get('provider') == 'SteamGridDB' else 1))
+                if rows:
+                    local_path = cover_provider.download(rows[0], self.store)
+                    e.cover = str(local_path)
+                    e.metadata['artwork'] = {'provider': rows[0].get('provider', ''), 'page': rows[0].get('page', '')}
+                    updated += 1
+                else:
+                    still_missing += 1
+            except Exception:
+                still_missing += 1
+        if updated > 0:
+            self.store.save(entries)
+        return {'updated': updated, 'still_missing': still_missing, 'library': self.library()}
 
     def check_updates_now(self) -> dict:
         if self.demo:
@@ -991,12 +1175,20 @@ class BridgeState:
             except (OSError, ValueError):
                 peer = None
         endpoint = getattr(self.receiver, 'endpoint', '') if self.receiver else ''
+        received = []
+        try:
+            if self.receiver:
+                received = list(self.receiver.received_folders() or [])
+        except Exception:
+            received = []
         return {
             'online': bool(peer or self.demo),
             'paired': bool(peer),
             'peer_name': (peer or {}).get('name') or ('Deckstop PC (LAN)' if self.demo else ''),
             'endpoint': endpoint or ('192.168.88.10:39240' if self.demo else ''),
             'pairing_code': self.pairing_code,
+            'received_folders': received,
+            'transfer': dict(self.transfer_state),
         }
 
     def start_pairing(self) -> dict:
@@ -1007,7 +1199,12 @@ class BridgeState:
             try:
                 from .lan_transfer import Receiver
                 if self.receiver is None or self.receiver.closed.is_set():
-                    self.receiver = Receiver(self.store, persistent=True).start()
+                    self.receiver = Receiver(
+                        self.store,
+                        persistent=True,
+                        progress=self._on_transfer_progress,
+                        completed=self._on_transfer_completed,
+                    ).start()
                 self.pairing_code = self.receiver.open_pairing()
             except Exception as exc:
                 return {**self.sync_status(), 'error': str(exc)}
@@ -1158,6 +1355,18 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 except Exception as exc:
                     self._send(400, {'error': str(exc)})
                     return
+            if parsed.path == '/api/port/detail':
+                repo = (qs.get('repo', [''])[0] or '').strip()
+                try:
+                    self._send(200, state.port_detail(repo))
+                except KeyError:
+                    self._send(404, {'error': 'Not found'})
+                return
+            if parsed.path == '/api/updates/notes':
+                repo = (qs.get('repo', [''])[0] or '').strip()
+                tag = (qs.get('tag', [''])[0] or '').strip()
+                self._send(200, state.update_notes(repo, tag))
+                return
             if parsed.path == '/api/catalog':
                 q = (qs.get('q', [''])[0] or '').strip().lower()
                 plat = (qs.get('platform', [''])[0] or '').strip()
@@ -1245,6 +1454,9 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     return
                 if parsed.path == '/api/library/scan':
                     self._send(200, state.rescan_library())
+                    return
+                if parsed.path == '/api/library/fetch-covers':
+                    self._send(200, state.fetch_missing_covers(bool(body.get('fix_aspect', False))))
                     return
                 if parsed.path == '/api/port/install':
                     self._send(200, state.install_port(str(body.get('repository', ''))))

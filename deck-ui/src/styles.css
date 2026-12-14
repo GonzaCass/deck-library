@@ -1427,6 +1427,64 @@ body,
   display: block;
 }
 
+/* Modal overlay for Port Detail & Update Changelog */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(5, 8, 16, 0.72);
+  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  padding: 22px;
+}
+
+.modal-card {
+  width: min(760px, 94vw);
+  max-height: 84vh;
+  overflow-y: auto;
+  border-radius: 20px;
+  background: rgba(16, 22, 36, 0.97);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+[data-theme='light'] .modal-card {
+  background: rgba(255, 255, 255, 0.98);
+}
+
+.modal-hero {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.modal-changelog {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(7, 10, 18, 0.66);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: 500 0.85rem/1.58 var(--font-body);
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+[data-theme='light'] .modal-changelog {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+.port-card-rich.clickable {
+  cursor: pointer;
+}
+
 .stat-tile span {
   font-size: 0.76rem;
   color: var(--dim);
