@@ -199,13 +199,72 @@ def _save_prefs(store: Store, updates: dict) -> dict:
     return prefs
 
 
+_CANONICAL_CATALOG_PLATFORMS = {
+    'pc': 'PC',
+    'windows': 'PC',
+    'linux': 'PC',
+    'dos': 'PC',
+    'mac': 'PC',
+    'macos': 'PC',
+    'ps4': 'PlayStation 4',
+    'playstation 4': 'PlayStation 4',
+    'ps5': 'PlayStation 5',
+    'playstation 5': 'PlayStation 5',
+    'vita': 'PS Vita',
+    'ps vita': 'PS Vita',
+    'psvita': 'PS Vita',
+    '3ds': 'Nintendo 3DS',
+    'nintendo 3ds': 'Nintendo 3DS',
+    'nes': 'NES',
+    'famicom': 'NES',
+    'gb': 'Game Boy',
+    'gbc': 'Game Boy',
+    'game boy': 'Game Boy',
+    'game boy color': 'Game Boy',
+    'gen': 'SEGA',
+    'genesis': 'SEGA',
+    'mega drive': 'SEGA',
+    'megadrive': 'SEGA',
+    'sega': 'SEGA',
+    'dreamcast': 'Dreamcast',
+    'saturn': 'Sega Saturn',
+    'arcade': 'Arcade',
+    'mame': 'Arcade',
+    'neogeo': 'Arcade',
+    'mobile': 'Mobile',
+    'android': 'Mobile',
+    'ios': 'Mobile',
+    'xbox one': 'Xbox One',
+    'xboxone': 'Xbox One',
+}
+
+
+def _normalize_catalog_platform(raw_cat: str) -> str:
+    found = ports.platform_for(raw_cat)
+    if found:
+        return found
+    low = str(raw_cat or '').strip().lower()
+    if not low:
+        return 'PC'
+    if low in _CANONICAL_CATALOG_PLATFORMS:
+        return _CANONICAL_CATALOG_PLATFORMS[low]
+    if low.startswith('pc,') or low.startswith('pc/'):
+        return 'PC'
+    for token, canon in _CANONICAL_CATALOG_PLATFORMS.items():
+        if token in (low.split(',')[0].strip(), low.split('/')[0].strip()):
+            return canon
+    if any(k in low for k in ('other', 'utility', 'utilities', 'emulation', '2d game', 'misc', 'homebrew', 'tool')):
+        return 'Otros'
+    return raw_cat.strip()
+
+
 def _load_catalog(repo_root: pathlib.Path, store: Store | None = None) -> list[dict]:
     """Merge BUILTIN + user's cached catalog-ports.json + bundled catalog/ports.json cleanly without duplicates."""
     seen: dict[str, dict] = {}
     for raw in ports.BUILTIN:
         cleaned = ports.clean(raw, raw.get('category', ''), 'Deck Library')
         if cleaned:
-            cleaned['platform'] = ports.platform_for(cleaned.get('list') or raw.get('category', '')) or cleaned.get('list') or 'PC'
+            cleaned['platform'] = _normalize_catalog_platform(cleaned.get('list') or raw.get('category', ''))
             cleaned['game_title'] = raw.get('game_title') or cleaned.get('game_title') or cleaned['name']
             cleaned['supported_os'] = raw.get('supported_os') or cleaned.get('supported_os') or ['linux', 'windows']
             seen[cleaned['repository'].lower()] = cleaned
@@ -233,7 +292,7 @@ def _load_catalog(repo_root: pathlib.Path, store: Store | None = None) -> list[d
                     if not seen[key].get('icon_fallback') and cleaned.get('icon_fallback'):
                         seen[key]['icon_fallback'] = cleaned['icon_fallback']
                     continue
-                cleaned['platform'] = ports.platform_for(cleaned.get('list') or raw.get('category', '')) or cleaned.get('list') or 'PC'
+                cleaned['platform'] = _normalize_catalog_platform(cleaned.get('list') or raw.get('category', ''))
                 seen[key] = cleaned
         except (OSError, ValueError):
             pass
@@ -654,13 +713,17 @@ class BridgeState:
     def rescan_library(self) -> dict:
         if self.demo:
             return {'added': 0, 'total': len(self.demo_items), 'library': self.demo_items}
-        from . import discovery
+        from . import discovery, rom_locations
+        from .steam_inventory import merge_steam
         prefs = load_app_settings(self.store)
-        existing = self.store.load()
-        before = len(existing)
-        found = discovery.scan(preferences=prefs)
-        if found:
-            self.store.merge(found)
+        before = len(self.library())
+        found = rom_locations.filter_forgotten(discovery.scan(preferences=prefs), self.store)
+        merged = self.store.merge(found, overwrite=False) if found else self.store.load()
+        try:
+            entries = merge_steam(merged, ignored_shortcuts=rom_locations.ignored_shortcuts(self.store))
+            self.store.save(entries)
+        except Exception:
+            pass
         after_list = self.library()
         return {'added': max(0, len(after_list) - before), 'total': len(after_list), 'library': after_list}
 
@@ -690,7 +753,7 @@ class BridgeState:
                 folder = ports.folder_for(record)
                 entry = ports.entry_for(folder, record)
                 if entry is not None:
-                    self.store.merge([entry])
+                    self.store.merge([entry], overwrite=False)
                 try:
                     from . import updates
                     if isinstance(record, dict) and record.get('tag'):
