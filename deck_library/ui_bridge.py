@@ -1,7 +1,10 @@
 """Local loopback JSON bridge connecting the Rust/Tauri v2 UI to Deck Library's Python engine.
 
 Runs strictly on 127.0.0.1 with an ephemeral port and per-session random bearer token.
-Works on both SteamOS (Linux) and Windows preview environments.
+Wires real SteamOS Deck Library operations: launching with Deckstop save sync & history,
+real favorites in settings.json, Steam shortcut queueing, real preset application,
+port installation with live progress, library rescan, real updates check, LAN Deckstop
+Receiver auto-start, and a 1-click classic GTK fallback for legacy wizards.
 """
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ import mimetypes
 import os
 import pathlib
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -17,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, ports
+from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 
 
@@ -37,7 +42,6 @@ DEMO_LIBRARY = [
         'verified': True,
         'tags': ['Vulkan', 'FSR', 'Steam Deck Verificado'],
         'repository': 'Lucas-blip-png/dkb-pc-recomp',
-        'cover_url': 'https://cdn2.steamgriddb.com/grid/4c30d76574c0486f5f9dcbf240a76c2a.png',
         'accent': '#ff2e63',
         'note': 'Recompilación nativa de Donkey Kong Bananza con renderizador Vulkan, FSR y perfil de 60 FPS en Steam Deck.',
     },
@@ -118,25 +122,6 @@ DEMO_LIBRARY = [
         'note': 'AppImage autocontenido de Metroid Prime 4: Beyond optimizado para Linux y Steam Deck.',
     },
     {
-        'id': 'demo-pokopia',
-        'name': 'Pokémon Pokopia',
-        'platform': 'Switch 2',
-        'kind': 'port',
-        'favorite': False,
-        'version': 'v2.0.1a',
-        'size_gb': 7.9,
-        'fps': '60 FPS',
-        'badge': 'SWITCH 2 · RECOMPIA',
-        'profile': 'balanced',
-        'synced': True,
-        'in_steam': False,
-        'verified': True,
-        'tags': ['Vulkan', 'Steam Deck', 'FSR'],
-        'repository': 'Dittobyte/Recompia',
-        'accent': '#10b981',
-        'note': 'Recompilación nativa Recompia con soporte directo para Linux y Steam Deck.',
-    },
-    {
         'id': 'demo-gtavi',
         'name': 'Grand Theft Auto VI · XSEmu',
         'platform': 'Xbox Series',
@@ -153,26 +138,7 @@ DEMO_LIBRARY = [
         'tags': ['Proton', 'GDK Runner', 'Experimental'],
         'repository': 'zortos293/XSEmu',
         'accent': '#22c55e',
-        'note': 'Lanzador comunitario XSEmu para capas GDK de Xbox Series X|S usadas con GTA VI (gestión de carpetas, caché de shaders y partidas).',
-    },
-    {
-        'id': 'demo-rayman2',
-        'name': 'Rayman 2: Revolution',
-        'platform': 'PlayStation 2',
-        'kind': 'port',
-        'favorite': False,
-        'version': 'v1.0.0',
-        'size_gb': 1.2,
-        'fps': '60 FPS',
-        'badge': 'PS2 · RE-REVOLUTION',
-        'profile': 'quality',
-        'synced': True,
-        'in_steam': True,
-        'verified': True,
-        'tags': ['Nativo', '60 FPS', 'Deckstop Sync'],
-        'repository': 'quiver/rayman-re-revolution',
-        'accent': '#3b82f6',
-        'note': 'Port nativo de Rayman 2: Revolution con guardado sincronizado con Deckstop.',
+        'note': 'Lanzador comunitario XSEmu para capas GDK de Xbox Series X|S usadas con GTA VI.',
     },
 ]
 
@@ -190,6 +156,16 @@ def _default_prefs() -> dict:
 
 def _load_prefs(store: Store) -> dict:
     prefs = _default_prefs()
+    try:
+        app_cfg = load_app_settings(store)
+        if 'theme' in app_cfg:
+            prefs['theme'] = 'light' if app_cfg['theme'] == 'light' else 'dark'
+        if 'animations' in app_cfg:
+            prefs['animations'] = bool(app_cfg['animations'])
+        if 'language' in app_cfg and app_cfg['language'] in ('es', 'en'):
+            prefs['language'] = app_cfg['language']
+    except Exception:
+        pass
     path = store.root / 'ui-prefs.json'
     if path.is_file():
         try:
@@ -209,6 +185,17 @@ def _save_prefs(store: Store, updates: dict) -> dict:
             prefs[k] = v
     store.root.mkdir(parents=True, exist_ok=True)
     atomic_json(store.root / 'ui-prefs.json', prefs)
+    try:
+        app_cfg = load_app_settings(store)
+        if 'theme' in updates:
+            app_cfg['theme'] = prefs['theme']
+        if 'animations' in updates:
+            app_cfg['animations'] = prefs['animations']
+        if 'language' in updates:
+            app_cfg['language'] = prefs['language']
+        save_app_settings(app_cfg, store)
+    except Exception:
+        pass
     return prefs
 
 
@@ -233,7 +220,6 @@ def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
                     continue
                 key = cleaned['repository'].lower()
                 if key in seen:
-                    # Enrich builtin entry with icon/release info from catalog
                     if not seen[key].get('icon') and cleaned.get('icon'):
                         seen[key]['icon'] = cleaned['icon']
                     continue
@@ -243,7 +229,7 @@ def _load_catalog(repo_root: pathlib.Path) -> list[dict]:
             pass
 
     items = list(seen.values())
-    # Prioritize Switch 2 and Xbox Series at top for quick discovery, then alphabetical
+
     def sort_key(item: dict):
         plat = item.get('platform', '')
         rank = 0 if plat == 'Switch 2' else (1 if plat == 'Xbox Series' else 2)
@@ -291,6 +277,17 @@ def _read_battery() -> dict:
     return {'battery_percent': None, 'charging': False}
 
 
+def _preset_slot(name: str) -> str:
+    low = (name or '').lower()
+    if any(k in low for k in ('rendimiento', 'performance', '60', 'fps')):
+        return 'performance'
+    if any(k in low for k in ('calidad', 'quality', 'ultra', 'high')):
+        return 'quality'
+    if any(k in low for k in ('compat', 'seguro', 'safe')):
+        return 'compatibility'
+    return 'balanced'
+
+
 def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict) -> dict:
     meta = entry.metadata or {}
     return {
@@ -320,22 +317,51 @@ class BridgeState:
         self.repo_root = repo_root
         self.demo = demo
         self.lock = threading.RLock()
-        self.favorites_path = store.root / 'ui-favorites.json'
         self.profiles_path = store.root / 'ui-profiles.json'
         self.receiver = None
         self.pairing_code = ''
         self.catalog_cache = _load_catalog(repo_root)
         self.switch2_emulators = _load_switch2_emulators(repo_root)
         self.demo_items = [dict(x) for x in DEMO_LIBRARY]
+        self.jobs: dict[str, dict] = {}
+        self.updates_cache: dict = {}
+        self._load_cached_updates()
+        self._autostart_deckstop_receiver()
+
+    def _autostart_deckstop_receiver(self):
+        if self.demo:
+            return
+        peer_file = self.store.root / 'deckstop-link' / 'peer.json'
+        if not peer_file.is_file():
+            return
+        try:
+            from .lan_transfer import Receiver
+            self.receiver = Receiver(self.store, persistent=True).start()
+        except Exception:
+            self.receiver = None
+
+    def _load_cached_updates(self):
+        if self.demo:
+            self.updates_cache = {'items': []}
+            return
+        try:
+            from . import updates
+            cached = updates.cached(self.store) or {}
+            self.updates_cache = {
+                'raw': cached,
+                'items': updates.summary(cached) if hasattr(updates, 'summary') else [],
+            }
+        except Exception:
+            self.updates_cache = {'items': []}
 
     def _favorites(self) -> set[str]:
-        if self.favorites_path.is_file():
-            try:
-                data = json.loads(self.favorites_path.read_text(encoding='utf-8'))
-                if isinstance(data, list):
-                    return {str(x) for x in data}
-            except (OSError, ValueError):
-                pass
+        try:
+            cfg = load_app_settings(self.store)
+            favs = cfg.get('favorites') or []
+            if isinstance(favs, list):
+                return {str(x) for x in favs}
+        except Exception:
+            pass
         return set()
 
     def _profiles(self) -> dict[str, str]:
@@ -347,6 +373,16 @@ class BridgeState:
             except (OSError, ValueError):
                 pass
         return {}
+
+    def _installed_port_repos(self) -> set[str]:
+        repos: set[str] = set()
+        try:
+            for rec in ports.installed(self.store):
+                if isinstance(rec, dict) and rec.get('repository'):
+                    repos.add(str(rec['repository']).lower())
+        except Exception:
+            pass
+        return repos
 
     def library(self) -> list[dict]:
         entries = self.store.load()
@@ -364,15 +400,16 @@ class BridgeState:
                         item['favorite'] = not item['favorite']
                         return {'id': game_id, 'favorite': item['favorite']}
                 raise KeyError(game_id)
-            favs = self._favorites()
+            cfg = load_app_settings(self.store)
+            favs = set(str(x) for x in (cfg.get('favorites') or []))
             if game_id in favs:
                 favs.remove(game_id)
                 state = False
             else:
                 favs.add(game_id)
                 state = True
-            self.store.root.mkdir(parents=True, exist_ok=True)
-            atomic_json(self.favorites_path, sorted(favs))
+            cfg['favorites'] = sorted(favs)
+            save_app_settings(cfg, self.store)
             return {'id': game_id, 'favorite': state}
 
     def set_profile(self, game_id: str, profile: str) -> dict:
@@ -383,13 +420,121 @@ class BridgeState:
                 for item in self.demo_items:
                     if item['id'] == game_id:
                         item['profile'] = profile
-                        return {'id': game_id, 'profile': profile}
+                        return {'id': game_id, 'profile': profile, 'applied': True, 'preset_name': profile}
                 raise KeyError(game_id)
+            entry = next((e for e in self.store.load() if e.id == game_id), None)
+            if entry is None:
+                raise KeyError(game_id)
+            applied = False
+            preset_name = ''
+            note = ''
+            try:
+                from . import presets
+                recs = presets.recommended(entry, self.store) or []
+                chosen = next((p for p in recs if _preset_slot(p.get('name', '')) == profile), None)
+                if chosen is None and recs:
+                    chosen = recs[0]
+                if chosen is not None:
+                    presets.apply(entry, chosen, self.store)
+                    applied = True
+                    preset_name = str(chosen.get('name') or profile)
+            except Exception as exc:
+                note = str(exc)
             profs = self._profiles()
             profs[game_id] = profile
             self.store.root.mkdir(parents=True, exist_ok=True)
             atomic_json(self.profiles_path, profs)
-            return {'id': game_id, 'profile': profile}
+            return {'id': game_id, 'profile': profile, 'applied': applied, 'preset_name': preset_name, 'note': note}
+
+    def add_to_steam(self, game_id: str) -> dict:
+        if self.demo or not self.store.load():
+            for item in self.demo_items:
+                if item['id'] == game_id:
+                    item['in_steam'] = True
+                    return {'state': 'demo', 'in_steam': True, 'message': 'Agregado a la cola de Steam (demo)'}
+            raise KeyError(game_id)
+        entry = next((e for e in self.store.load() if e.id == game_id), None)
+        if entry is None:
+            raise KeyError(game_id)
+        from . import service, steam
+        accounts = steam.find_accounts()
+        if not accounts:
+            raise ValueError('No se encontró ninguna cuenta de Steam en esta Deck.')
+        res = service.queue_entries([entry], accounts[0], self.store)
+        return {'state': res.get('state', 'pending'), 'count': res.get('count', 1), 'in_steam': True}
+
+    def rescan_library(self) -> dict:
+        if self.demo:
+            return {'added': 0, 'total': len(self.demo_items), 'library': self.demo_items}
+        from . import discovery
+        prefs = load_app_settings(self.store)
+        existing = self.store.load()
+        before = len(existing)
+        found = discovery.scan(preferences=prefs)
+        if found:
+            self.store.merge(found)
+        after_list = self.library()
+        return {'added': max(0, len(after_list) - before), 'total': len(after_list), 'library': after_list}
+
+    def install_port(self, repository: str) -> dict:
+        repo_key = repository.strip().lower()
+        item = next((c for c in self.catalog_cache if c['repository'].lower() == repo_key), None)
+        if item is None:
+            raise KeyError(repository)
+        with self.lock:
+            existing_job = self.jobs.get(repo_key)
+            if existing_job and existing_job.get('status') == 'running':
+                return existing_job
+            job = {
+                'repository': item['repository'],
+                'name': item.get('game_title') or item['name'],
+                'status': 'running',
+                'message': 'Descargando última versión…',
+                'started_at': time.time(),
+            }
+            self.jobs[repo_key] = job
+
+        def work():
+            try:
+                def progress(msg):
+                    with self.lock:
+                        self.jobs[repo_key]['message'] = str(msg)[:180]
+                install_root = ports.ports_root()
+                record = ports.install(item, self.store, install_root, progress)
+                folder = ports.folder_for(record)
+                entry = ports.entry_for(folder, record)
+                if entry is not None:
+                    self.store.merge([entry])
+                with self.lock:
+                    self.jobs[repo_key]['status'] = 'done'
+                    self.jobs[repo_key]['message'] = 'Instalado y agregado a tu biblioteca.'
+            except Exception as exc:
+                with self.lock:
+                    self.jobs[repo_key]['status'] = 'error'
+                    self.jobs[repo_key]['message'] = str(exc)[:220]
+
+        threading.Thread(target=work, daemon=True).start()
+        return job
+
+    def check_updates_now(self) -> dict:
+        if self.demo:
+            return {'count': 3, 'items': []}
+        from . import updates
+        prefs = load_app_settings(self.store)
+        entries = self.store.load()
+        raw = updates.check_all(self.store, prefs, entries, force=True)
+        items = updates.summary(raw) if hasattr(updates, 'summary') else []
+        self.updates_cache = {'raw': raw, 'items': items}
+        return {'count': len(items), 'items': items}
+
+    def open_classic_gtk(self) -> dict:
+        app_py = self.repo_root / 'app.py'
+        env = dict(os.environ)
+        env['DECK_LIBRARY_GTK'] = '1'
+        if env.get('DISPLAY'):
+            env.setdefault('GDK_BACKEND', 'x11')
+        subprocess.Popen([sys.executable, str(app_py)], env=env, start_new_session=True)
+        return {'opened': True}
 
     def sync_status(self) -> dict:
         peer_file = self.store.root / 'deckstop-link' / 'peer.json'
@@ -441,8 +586,19 @@ class BridgeState:
         entry = next((e for e in self.store.load() if e.id == game_id), None)
         if entry is None:
             raise KeyError(game_id)
-        from .runtime import launch
-        threading.Thread(target=launch, args=(entry, self.store), daemon=True).start()
+
+        def run_real():
+            try:
+                from . import deck_game_import, deck_game_sync, history
+                from .runtime import launch
+                prepared = deck_game_import.launch_entry(self.store, entry)
+                history.record(self.store, prepared.id)
+                deck_game_sync.launch(prepared, self.store, launch)
+            except Exception:
+                from .runtime import launch
+                launch(entry, self.store)
+
+        threading.Thread(target=run_real, daemon=True).start()
         return {'launched': True, 'demo': False, 'name': entry.name}
 
 
@@ -511,6 +667,7 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
             if parsed.path == '/api/state':
                 lib = state.library()
                 bat = _read_battery()
+                upd_items = state.updates_cache.get('items') or []
                 self._send(200, {
                     'version': __version__,
                     'demo': state.demo,
@@ -518,16 +675,22 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     'preferences': _load_prefs(store),
                     'sync': state.sync_status(),
                     'switch2_emulators': state.switch2_emulators,
-                    'updates_count': 3 if state.demo else 0,
+                    'updates_count': 3 if state.demo else len(upd_items),
+                    'updates_items': upd_items,
                     'catalog_count': len(state.catalog_cache),
                     'switch2_ports_count': sum(1 for c in state.catalog_cache if c.get('platform') == 'Switch 2'),
                     'battery_percent': bat['battery_percent'],
                     'charging': bat['charging'],
                 })
                 return
+            if parsed.path == '/api/jobs':
+                with state.lock:
+                    self._send(200, {'jobs': list(state.jobs.values())})
+                return
             if parsed.path == '/api/catalog':
                 q = (qs.get('q', [''])[0] or '').strip().lower()
                 plat = (qs.get('platform', [''])[0] or '').strip()
+                installed_repos = state._installed_port_repos()
                 items = state.catalog_cache
                 if plat and plat != 'All':
                     items = [x for x in items if (x.get('platform') or '').lower() == plat.lower()]
@@ -539,8 +702,9 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                         or q in (x.get('repository') or '').lower()
                         or q in (x.get('note') or '').lower()
                     ]
+                enriched = [{**x, 'installed': x['repository'].lower() in installed_repos} for x in items[:250]]
                 platforms = sorted({x.get('platform') or 'PC' for x in state.catalog_cache})
-                self._send(200, {'total': len(items), 'platforms': platforms, 'items': items[:250]})
+                self._send(200, {'total': len(items), 'platforms': platforms, 'items': enriched})
                 return
             if parsed.path == '/api/art':
                 raw_path = (qs.get('path', [''])[0] or '').strip()
@@ -579,6 +743,18 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 if parsed.path == '/api/sync/revoke':
                     self._send(200, state.revoke_pairing())
                     return
+                if parsed.path == '/api/library/scan':
+                    self._send(200, state.rescan_library())
+                    return
+                if parsed.path == '/api/port/install':
+                    self._send(200, state.install_port(str(body.get('repository', ''))))
+                    return
+                if parsed.path == '/api/updates/check':
+                    self._send(200, state.check_updates_now())
+                    return
+                if parsed.path == '/api/open-classic':
+                    self._send(200, state.open_classic_gtk())
+                    return
                 parts = [p for p in parsed.path.split('/') if p]
                 if len(parts) == 4 and parts[0] == 'api' and parts[1] == 'game':
                     game_id, action = parts[2], parts[3]
@@ -591,11 +767,16 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     if action == 'play':
                         self._send(200, state.launch_game(game_id))
                         return
+                    if action == 'steam':
+                        self._send(200, state.add_to_steam(game_id))
+                        return
                 self._send(404, {'error': 'Not found'})
             except KeyError:
-                self._send(404, {'error': 'Game not found'})
+                self._send(404, {'error': 'Not found'})
             except ValueError as exc:
                 self._send(400, {'error': str(exc)})
+            except Exception as exc:
+                self._send(500, {'error': str(exc)})
 
     server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     actual_port = server.server_address[1]

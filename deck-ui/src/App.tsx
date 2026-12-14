@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   Compass,
+  Download,
   ExternalLink,
   Gamepad2,
   Leaf,
@@ -23,14 +24,21 @@ import {
   type AppState,
   type CatalogPort,
   type GameItem,
+  type PortJob,
   type Preferences,
   type SystemStatus,
+  addToSteam,
+  checkUpdatesNow,
   coverSrc,
   fetchCatalog,
+  fetchJobs,
   fetchState,
   getSystemStatus,
+  installPort,
   launchGame,
+  openClassicGtk,
   openExternal,
+  rescanLibrary,
   revokePairing,
   saveSettings,
   setProfile,
@@ -286,6 +294,9 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [catalog, setCatalog] = useState<CatalogPort[]>([]);
   const [catalogTotal, setCatalogTotal] = useState(0);
+  const [jobs, setJobs] = useState<Record<string, PortJob>>({});
+  const [scanning, setScanning] = useState(false);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   );
@@ -385,6 +396,31 @@ export default function App() {
     [showToast, t.toastLaunched]
   );
 
+  useEffect(() => {
+    const running = Object.values(jobs).some((j) => j.status === 'running');
+    if (!running) return;
+    const id = window.setInterval(async () => {
+      const res = await fetchJobs();
+      if (!res) return;
+      const map: Record<string, PortJob> = {};
+      let finishedAny = false;
+      res.jobs.forEach((j) => {
+        const key = j.repository.toLowerCase();
+        map[key] = j;
+        if (jobs[key]?.status === 'running' && j.status !== 'running') {
+          finishedAny = true;
+          showToast(`${j.name}: ${j.message}`);
+        }
+      });
+      setJobs(map);
+      if (finishedAny) {
+        const live = await fetchState();
+        if (live) setState(live);
+      }
+    }, 1200);
+    return () => window.clearInterval(id);
+  }, [jobs, showToast]);
+
   const handleProfile = useCallback(
     async (game: GameItem, profile: GameItem['profile']) => {
       sound.togglePop(true);
@@ -392,16 +428,64 @@ export default function App() {
         ...prev,
         library: prev.library.map((g) => (g.id === game.id ? { ...g, profile } : g)),
       }));
-      await setProfile(game.id, profile);
+      const res = await setProfile(game.id, profile);
       const labelMap = {
         balanced: t.profileBalanced,
         performance: t.profilePerf,
         quality: t.profileQuality,
         compatibility: t.profileCompat,
       };
-      showToast(`${t.toastProfile} ${labelMap[profile]}`);
+      if (res?.applied && res.preset_name) {
+        showToast(`${t.toastProfile} ${res.preset_name}`);
+      } else {
+        showToast(`${t.toastProfile} ${labelMap[profile]}`);
+      }
     },
     [showToast, t]
+  );
+
+  const handleAddToSteam = useCallback(
+    async (game: GameItem) => {
+      sound.confirmChime();
+      const res = await addToSteam(game.id);
+      if (res?.in_steam) {
+        setState((prev) => ({
+          ...prev,
+          library: prev.library.map((g) => (g.id === game.id ? { ...g, in_steam: true } : g)),
+        }));
+        showToast(res.state === 'idle' ? t.inSteam : t.toastSteam);
+      } else {
+        sound.errorBuzz();
+        showToast(res?.error || 'No se pudo encolar en Steam');
+      }
+    },
+    [showToast, t.inSteam, t.toastSteam]
+  );
+
+  const handleRescan = useCallback(async () => {
+    sound.confirmChime();
+    setScanning(true);
+    try {
+      const res = await rescanLibrary();
+      if (res) {
+        setState((prev) => ({ ...prev, library: res.library }));
+        showToast(res.added > 0 ? `+${res.added} juegos detectados (${res.total} total)` : `Biblioteca actualizada (${res.total} juegos)`);
+      }
+    } finally {
+      setScanning(false);
+    }
+  }, [showToast]);
+
+  const handleInstallPort = useCallback(
+    async (port: CatalogPort) => {
+      sound.confirmChime();
+      const job = await installPort(port.repository);
+      if (job) {
+        setJobs((prev) => ({ ...prev, [port.repository.toLowerCase()]: job }));
+        showToast(`${port.game_title || port.name}: ${job.message}`);
+      }
+    },
+    [showToast]
   );
 
   const handleFavorite = useCallback(
@@ -500,7 +584,7 @@ export default function App() {
         <header className="top-bar">
           <div className="brand-mark">
             <div className="brand-icon">
-              <Gamepad2 size={19} strokeWidth={2.2} />
+              <img src="./app-icon.png" alt="Deck Library" />
             </div>
             <div className="brand-title">
               <strong>DECK</strong>
@@ -620,10 +704,7 @@ export default function App() {
                   <button
                     type="button"
                     className="btn-tactile"
-                    onClick={() => {
-                      sound.confirmChime();
-                      showToast(t.toastSteam);
-                    }}
+                    onClick={() => void handleAddToSteam(selectedGame)}
                   >
                     <Gamepad2 size={17} /> {selectedGame.in_steam ? t.inSteam : t.addToSteam}
                   </button>
@@ -782,28 +863,39 @@ export default function App() {
           </section>
         ) : tab === 'library' ? (
           <section className="page-enter" key="library">
-            <div className="filter-row">
-              {libraryFilters.map((plat) => {
-                const isAll = plat === 'All';
-                const active = platformFilter === plat;
-                const col = PLATFORM_COLORS[plat] || '#22d3ee';
-                return (
-                  <button
-                    key={plat}
-                    type="button"
-                    className={`filter-pill ${active ? (isAll ? 'active' : 'active-colored') : ''}`}
-                    style={{ ['--pill-color' as string]: col }}
-                    onClick={() => {
-                      sound.togglePop(true);
-                      setPlatformFilter(plat);
-                      setFocusedIndex(0);
-                    }}
-                  >
-                    {!isAll && <span className="platform-dot" />}
-                    <span>{isAll ? t.allPlatforms : plat}</span>
-                  </button>
-                );
-              })}
+            <div className="filter-row" style={{ justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {libraryFilters.map((plat) => {
+                  const isAll = plat === 'All';
+                  const active = platformFilter === plat;
+                  const col = PLATFORM_COLORS[plat] || '#22d3ee';
+                  return (
+                    <button
+                      key={plat}
+                      type="button"
+                      className={`filter-pill ${active ? (isAll ? 'active' : 'active-colored') : ''}`}
+                      style={{ ['--pill-color' as string]: col }}
+                      onClick={() => {
+                        sound.togglePop(true);
+                        setPlatformFilter(plat);
+                        setFocusedIndex(0);
+                      }}
+                    >
+                      {!isAll && <span className="platform-dot" />}
+                      <span>{isAll ? t.allPlatforms : plat}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="filter-pill"
+                disabled={scanning}
+                onClick={() => void handleRescan()}
+              >
+                <RefreshCw size={14} />
+                <span>{scanning ? 'Escaneando…' : t.rescanLibrary}</span>
+              </button>
             </div>
 
             <div className="cover-grid">
@@ -892,18 +984,35 @@ export default function App() {
                     <h3>{port.game_title || port.name}</h3>
                     <p>{port.note || port.description || port.name}</p>
                     <div className="port-card-foot">
-                      <span className="repo-code">{port.repository}</span>
-                      <button
-                        type="button"
-                        className="btn-tactile"
-                        style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
-                        onClick={() => {
-                          sound.confirmChime();
-                          void openExternal(repoUrl);
-                        }}
-                      >
-                        <ExternalLink size={13} /> {t.openRepo}
-                      </button>
+                      <span className="repo-code">{jobs[port.repository.toLowerCase()]?.message || port.repository}</span>
+                      <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                        {port.installed ? (
+                          <span className="pill-glass" style={{ padding: '6px 10px', fontSize: '0.74rem', color: '#86efac' }}>
+                            {t.installedBadge}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn-tactile btn-play-glow"
+                            style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
+                            disabled={jobs[port.repository.toLowerCase()]?.status === 'running'}
+                            onClick={() => void handleInstallPort(port)}
+                          >
+                            <Download size={13} /> {jobs[port.repository.toLowerCase()]?.status === 'running' ? '…' : t.installPort}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-tactile"
+                          style={{ height: 32, padding: '0 10px', fontSize: '0.76rem' }}
+                          onClick={() => {
+                            sound.confirmChime();
+                            void openExternal(repoUrl);
+                          }}
+                        >
+                          <ExternalLink size={13} />
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -972,11 +1081,27 @@ export default function App() {
               </div>
             </div>
             <div className="glass-panel" style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Wrench size={18} color="#22d3ee" />
-                <strong>{t.toolsNup}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                    <Wrench size={18} color="#22d3ee" />
+                    <strong>{t.toolsNup}</strong>
+                  </div>
+                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>{t.toolsNupDesc}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn-tactile btn-accent-glow"
+                  onClick={async () => {
+                    sound.confirmChime();
+                    await openClassicGtk();
+                    showToast(t.openClassic);
+                  }}
+                >
+                  <Wrench size={15} /> {t.openClassic}
+                </button>
               </div>
-              <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>{t.toolsNupDesc}</p>
+              <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.8rem' }}>{t.openClassicDesc}</p>
             </div>
             <h3 style={{ margin: '0 0 12px', fontFamily: 'var(--font-display)' }}>{t.toolsSwitch2}</h3>
             <div className="ports-grid">
@@ -1008,6 +1133,26 @@ export default function App() {
               <div>
                 <h1>{t.updatesTitle}</h1>
               </div>
+              <button
+                type="button"
+                className="btn-tactile btn-accent-glow"
+                disabled={checkingUpdates}
+                onClick={async () => {
+                  sound.confirmChime();
+                  setCheckingUpdates(true);
+                  try {
+                    const res = await checkUpdatesNow();
+                    if (res) {
+                      setState((prev) => ({ ...prev, updates_count: res.count, updates_items: res.items }));
+                      showToast(res.count > 0 ? `${res.count} actualizaciones disponibles` : t.updatesEmpty);
+                    }
+                  } finally {
+                    setCheckingUpdates(false);
+                  }
+                }}
+              >
+                <RefreshCw size={15} /> {checkingUpdates ? 'Comprobando…' : t.checkUpdates}
+              </button>
             </div>
             <div className="glass-panel">
               {state.updates_count > 0 ? (

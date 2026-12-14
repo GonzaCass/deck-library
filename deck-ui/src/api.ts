@@ -32,6 +32,14 @@ export interface CatalogPort {
   description?: string;
   supported_os?: string[];
   source?: string;
+  installed?: boolean;
+}
+
+export interface PortJob {
+  repository: string;
+  name: string;
+  status: 'running' | 'done' | 'error';
+  message: string;
 }
 
 export interface Switch2Emulator {
@@ -68,6 +76,7 @@ export interface AppState {
   sync: SyncStatus;
   switch2_emulators: { emulators: Switch2Emulator[] };
   updates_count: number;
+  updates_items?: Array<Record<string, unknown>>;
   catalog_count: number;
   switch2_ports_count: number;
   battery_percent?: number | null;
@@ -170,10 +179,43 @@ export async function toggleFavorite(id: string) {
 }
 
 export async function setProfile(id: string, profile: GameItem['profile']) {
-  return request<{ id: string; profile: GameItem['profile'] }>(`/api/game/${encodeURIComponent(id)}/profile`, {
+  return request<{ id: string; profile: GameItem['profile']; applied?: boolean; preset_name?: string; note?: string }>(
+    `/api/game/${encodeURIComponent(id)}/profile`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ profile }),
+    }
+  );
+}
+
+export async function addToSteam(id: string) {
+  return request<{ state: string; in_steam: boolean; message?: string; error?: string }>(
+    `/api/game/${encodeURIComponent(id)}/steam`,
+    { method: 'POST' }
+  );
+}
+
+export async function rescanLibrary() {
+  return request<{ added: number; total: number; library: GameItem[] }>('/api/library/scan', { method: 'POST' });
+}
+
+export async function installPort(repository: string) {
+  return request<PortJob>('/api/port/install', {
     method: 'POST',
-    body: JSON.stringify({ profile }),
+    body: JSON.stringify({ repository }),
   });
+}
+
+export async function fetchJobs() {
+  return request<{ jobs: PortJob[] }>('/api/jobs');
+}
+
+export async function checkUpdatesNow() {
+  return request<{ count: number; items: Array<Record<string, unknown>> }>('/api/updates/check', { method: 'POST' });
+}
+
+export async function openClassicGtk() {
+  return request<{ opened: boolean }>('/api/open-classic', { method: 'POST' });
 }
 
 export async function launchGame(id: string) {
