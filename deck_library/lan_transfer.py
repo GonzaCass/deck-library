@@ -172,14 +172,17 @@ class Receiver:
         favorites=set(settings(self.store).get('favorites',[]))
         entries=sorted((entry for entry in library if query in entry.name.casefold() and (not console or entry.platform==console)),key=lambda entry:entry.name.casefold())
         from .sync_folders import folders
+        from . import ecosystem
         shared=folders(self.store)
         labels={entry.metadata['deckstop_sync_alias']:entry.name for entry in library if entry.metadata.get('deckstop_sync_alias') in shared}
+        eco=ecosystem.build_ecosystem_summary(self.store,include_counts=False)
         return {'catalog':[{'id':entry.id,'name':entry.name[:160],'platform':entry.platform[:60],
                             'kind':entry.kind[:30],'favorite':entry.id in favorites}
                            for entry in entries[offset:offset+60]],'total':len(entries),'jobs':tasks,
-                'libraryTotal':len(library),'consoles':consoles,'workspace':True,'gameTransfer':True,'search':self.desktop_search,
+                'libraryTotal':len(library),'consoles':consoles,'workspace':True,'gameTransfer':True,'mirrorSync':True,'search':self.desktop_search,
                 'activeGames':deck_game_sync.active(self.store),'saveRequests':deck_game_sync.collect(self.store),
-                'received':self.received_folders(),'folders':sorted(shared),'folderPaths':shared,'folderLabels':labels}
+                'received':self.received_folders(),'folders':sorted(shared),'folderPaths':shared,'folderLabels':labels,
+                'storage':eco['storage'],'ecosystem':eco}
 
     def workspace(self, data):
         from . import deck_workspace
@@ -353,16 +356,27 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.headers.get('Transfer-Encoding'):
                 raise ValueError('La solicitud de transferencia no es válida.')
-            if method=='POST' and receiver.persistent and self.path in ('/v1/pair','/v1/cycle','/v1/state','/v1/unlink','/v1/workspace'):
+            if method=='POST' and receiver.persistent and self.path in ('/v1/pair','/v1/cycle','/v1/state','/v1/unlink','/v1/workspace','/v1/sync-plan'):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=(48 if self.path=='/v1/state' else 8)*1024**2:
                     raise ValueError('La solicitud de transferencia no es válida.')
                 data=json.loads(self.rfile.read(length))
                 if not isinstance(data,dict):
                     raise ValueError('La solicitud de transferencia no es válida.')
-                result={'/v1/pair':lambda:receiver.pair(),'/v1/cycle':lambda:receiver.cycle(data),
-                        '/v1/state':lambda:receiver.state(data),'/v1/workspace':lambda:receiver.workspace(data),
-                        '/v1/unlink':lambda:(receiver.revoke(),{})[1]}[self.path]()
+                if self.path=='/v1/sync-plan':
+                    from . import ecosystem
+                    result=ecosystem.preflight_sync_plan(receiver.store,data)
+                else:
+                    result={'/v1/pair':lambda:receiver.pair(),'/v1/cycle':lambda:receiver.cycle(data),
+                            '/v1/state':lambda:receiver.state(data),'/v1/workspace':lambda:receiver.workspace(data),
+                            '/v1/unlink':lambda:(receiver.revoke(),{})[1]}[self.path]()
+            elif receiver.persistent and method=='PUT' and self.path=='/v1/sync-bundle':
+                from . import ecosystem
+                raw_meta=self.headers.get('X-Deck-Sync','')
+                if not 0<len(raw_meta)<=8192:
+                    raise ValueError('Faltan los metadatos del paquete de sincronización.')
+                meta=json.loads(base64.b64decode(raw_meta+'='*(-len(raw_meta)%4),altchars=b'-_',validate=True))
+                result=ecosystem.receive_sync_bundle(receiver.store,meta,int(self.headers.get('Content-Length','0')),self.rfile)
             elif receiver.persistent and method=='PUT' and self.path.startswith('/v1/folder/'):
                 from .received_folders import receive
                 result=receive(unquote(self.path.removeprefix('/v1/folder/')),int(self.headers.get('Content-Length','0')),self.rfile)

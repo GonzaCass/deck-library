@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
   BatteryCharging,
   BatteryMedium,
@@ -7,17 +8,24 @@ import {
   ChevronDown,
   ChevronLeft,
   Compass,
+  Cpu,
   Download,
   ExternalLink,
   EyeOff,
   FolderOpen,
   Gamepad2,
+  HardDrive,
+  Home,
   Image,
+  Layers,
   Leaf,
+  Library,
   Play,
   RefreshCw,
   RotateCcw,
+  Save,
   Search,
+  Settings,
   Sparkles,
   Star,
   TriangleAlert,
@@ -32,6 +40,7 @@ import {
   type AppState,
   type CatalogPort,
   type CoverCandidate,
+  type EcosystemSummary,
   type GameDetailData,
   type GameItem,
   type GamePreset,
@@ -47,6 +56,7 @@ import {
   checkUpdatesNow,
   coverSrc,
   fetchCatalog,
+  fetchEcosystem,
   fetchGameDetail,
   fetchHiddenGames,
   fetchJobs,
@@ -63,23 +73,51 @@ import {
   portCoverSrc,
   rescanLibrary,
   restoreGamePreset,
-  revokePairing,
   saveSettings,
   searchGameCovers,
   setGameCover,
   setGameHidden,
   setProfile,
-  startPairing,
   toggleFavorite,
 } from './api';
 import { sound } from './audio';
 import { ConsoleIcon, CoverConsoleBadge, platformAccent } from './ConsoleBadge';
+import {
+  BiosSavesSection,
+  EmuDeckSection,
+  EmulatorsSection,
+  SyncSection,
+  formatBytes,
+} from './EcosystemViews';
 import { type DeckAction, useDeckControls } from './gamepad';
 import { STRINGS } from './i18n';
 
-type TabId = 'home' | 'library' | 'ports' | 'updates' | 'sync' | 'tools' | 'settings';
+type TabId =
+  | 'home'
+  | 'library'
+  | 'favorites'
+  | 'ports'
+  | 'emulators'
+  | 'emudeck'
+  | 'sync'
+  | 'bios'
+  | 'updates'
+  | 'tools'
+  | 'settings';
 type LibraryKindFilter = 'all' | 'ports' | 'emulators' | 'favorites';
-const TABS: TabId[] = ['home', 'library', 'ports', 'updates', 'sync', 'tools', 'settings'];
+const TABS: TabId[] = [
+  'home',
+  'library',
+  'favorites',
+  'ports',
+  'emulators',
+  'emudeck',
+  'sync',
+  'bios',
+  'updates',
+  'tools',
+  'settings',
+];
 
 function monogram(title: string): string {
   const words = title.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
@@ -354,6 +392,7 @@ export default function App() {
   const [updateChangelog, setUpdateChangelog] = useState<string>('');
   const [changelogLoading, setChangelogLoading] = useState(false);
   const [autofillingCovers, setAutofillingCovers] = useState(false);
+  const [ecosystem, setEcosystem] = useState<EcosystemSummary | null>(null);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   );
@@ -407,6 +446,29 @@ export default function App() {
   useEffect(() => {
     void loadLiveState();
   }, [loadLiveState]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const eco = await fetchEcosystem();
+      if (active && eco) setEcosystem(eco);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!['emudeck', 'emulators', 'sync', 'bios'].includes(tab)) return;
+    let active = true;
+    void (async () => {
+      const eco = await fetchEcosystem();
+      if (active && eco) setEcosystem(eco);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [tab]);
 
   useEffect(() => {
     let active = true;
@@ -875,7 +937,59 @@ export default function App() {
   const inSteamCount = useMemo(() => state.library.filter((g) => g.in_steam).length, [state.library]);
   const platformCount = useMemo(() => new Set(state.library.map((g) => g.platform)).size, [state.library]);
   const missingCoversCount = useMemo(() => state.library.filter((g) => !g.cover_path && !g.cover_url).length, [state.library]);
+  const favoriteGames = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return state.library.filter((g) => g.favorite && (!q || g.name.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q)));
+  }, [state.library, search]);
   const updateItems: UpdateItem[] = state.updates_items || [];
+  const primaryVolume = (ecosystem?.storage || state.storage || [])[0];
+  const secondaryVolume = (ecosystem?.storage || state.storage || [])[1];
+
+  const sectionTitleMap: Record<TabId, string> = {
+    home: t.navHome,
+    library: t.navLibrary,
+    favorites: 'Favoritos',
+    ports: t.navPorts,
+    emulators: 'Emuladores',
+    emudeck: 'EmuDeck / ES-DE',
+    sync: t.navSync,
+    bios: 'BIOS y Partidas',
+    updates: t.navUpdates,
+    tools: t.navTools,
+    settings: t.navSettings,
+  };
+
+  const sidebarGroups: Array<{
+    group: string;
+    items: Array<{ id: TabId; label: string; icon: React.ReactNode; badge?: number; accentBadge?: boolean }>;
+  }> = [
+    {
+      group: 'Biblioteca',
+      items: [
+        { id: 'home', label: t.navHome, icon: <Home size={16} /> },
+        { id: 'library', label: t.navLibrary, icon: <Library size={16} />, badge: state.library.length || undefined },
+        { id: 'favorites', label: 'Favoritos', icon: <Star size={16} />, badge: favoriteGames.length || undefined },
+        { id: 'ports', label: t.navPorts, icon: <Compass size={16} />, badge: state.catalog_count || undefined },
+        { id: 'emulators', label: 'Emuladores', icon: <Cpu size={16} /> },
+      ],
+    },
+    {
+      group: 'Ecosistema',
+      items: [
+        { id: 'emudeck', label: 'EmuDeck / ES-DE', icon: <Layers size={16} /> },
+        { id: 'sync', label: t.navSync, icon: <ArrowLeftRight size={16} /> },
+        { id: 'bios', label: 'BIOS y Partidas', icon: <Save size={16} /> },
+      ],
+    },
+    {
+      group: 'Sistema',
+      items: [
+        { id: 'updates', label: t.navUpdates, icon: <Download size={16} />, badge: updateItems.length || undefined, accentBadge: true },
+        { id: 'tools', label: t.navTools, icon: <Wrench size={16} /> },
+        { id: 'settings', label: t.navSettings, icon: <Settings size={16} /> },
+      ],
+    },
+  ];
 
   return (
     <div
@@ -892,56 +1006,123 @@ export default function App() {
         />
       )}
 
-      {/* TOP BAR */}
-      {!selectedGame ? (
-        <header className="top-bar">
-          <div className="brand-mark">
-            <div className="brand-icon">
-              <img src="./app-icon.png" alt="Deck Library" />
-            </div>
-            <div className="brand-title">
-              <strong>DECK</strong>
-              <span>LIBRARY</span>
-            </div>
+      {/* LEFT SIDEBAR NAVIGATION */}
+      <aside className="deck-sidebar" aria-label="Secciones de Deck Library">
+        <div className="sidebar-brand">
+          <div className="brand-icon">
+            <img src="./app-icon.png" alt="Deck Library" />
           </div>
+          <div className="brand-title">
+            <strong>DECK</strong>
+            <span>LIBRARY</span>
+          </div>
+        </div>
 
-          <nav className="nav-pill-bar" aria-label="Navegación principal">
-            {TABS.map((id) => {
-              const label =
-                id === 'home' ? t.navHome
-                : id === 'library' ? t.navLibrary
-                : id === 'ports' ? t.navPorts
-                : id === 'updates' ? t.navUpdates
-                : id === 'sync' ? t.navSync
-                : id === 'tools' ? t.navTools
-                : t.navSettings;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`nav-tab ${tab === id ? 'active' : ''}`}
-                  onClick={() => switchTab(id)}
-                >
-                  <span>{label}</span>
-                  {id === 'updates' && updateItems.length > 0 && (
-                    <span className="nav-badge">{updateItems.length}</span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+        <nav className="sidebar-nav">
+          {sidebarGroups.map((grp) => (
+            <div key={grp.group} className="sidebar-group">
+              <div className="sidebar-group-label">{grp.group}</div>
+              {grp.items.map((item) => {
+                const isActive = !selectedGame && tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`sidebar-item ${isActive ? 'active' : ''}`}
+                    onClick={() => switchTab(item.id)}
+                  >
+                    <span className="sidebar-item-left">
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </span>
+                    {typeof item.badge === 'number' && item.badge > 0 && (
+                      <span className={item.accentBadge ? 'nav-badge' : 'sidebar-count'}>
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
 
-          <div className="top-right">
-            <label className="search-pill">
-              <Search size={15} />
-              <input
-                ref={searchRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t.searchPlaceholder}
-                aria-label={t.searchPlaceholder}
-              />
-            </label>
+        <div className="sidebar-footer">
+          {primaryVolume && (
+            <button
+              type="button"
+              className={`sidebar-storage ${primaryVolume.low_space ? 'warn' : ''}`}
+              onClick={() => switchTab('emudeck')}
+              title={`${primaryVolume.label}: ${formatBytes(primaryVolume.free_bytes)} libres`}
+            >
+              <div className="sidebar-storage-head">
+                <span><HardDrive size={12} /> NVMe</span>
+                <strong>{formatBytes(primaryVolume.free_bytes)}</strong>
+              </div>
+              <div className="sidebar-storage-bar">
+                <div style={{ width: `${Math.min(100, primaryVolume.used_percent)}%` }} />
+              </div>
+              {secondaryVolume && (
+                <div className="sidebar-storage-sub">
+                  <span>SD</span>
+                  <span>{formatBytes(secondaryVolume.free_bytes)} libres</span>
+                </div>
+              )}
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* RIGHT CONTENT COLUMN */}
+      <div className="deck-content-col">
+        {/* TOP BAR */}
+        {!selectedGame ? (
+          <header className="top-bar">
+            <div className="top-section-heading">
+              <span className="top-section-title">{sectionTitleMap[tab]}</span>
+              {ecosystem?.emudeck?.installed && (
+                <span className="top-eco-chip" onClick={() => switchTab('emudeck')}>
+                  EmuDeck{ecosystem.esde?.installed ? ' + ES-DE' : ''}
+                </span>
+              )}
+            </div>
+
+            <div className="top-right">
+              <label className="search-pill">
+                <Search size={15} />
+                <input
+                  ref={searchRef}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  aria-label={t.searchPlaceholder}
+                />
+              </label>
+              <div className="status-cluster">
+                <Wifi size={15} />
+                <span className="status-battery">
+                  {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
+                  {sys.battery_percent ?? 84}%
+                </span>
+                <span>{clock}</span>
+              </div>
+            </div>
+          </header>
+        ) : (
+          <header className="top-bar">
+            <div className="detail-topbar">
+              <button
+                type="button"
+                className="back-pill"
+                onClick={() => {
+                  sound.backSwoop();
+                  setSelectedGameId(null);
+                }}
+              >
+                <ChevronLeft size={16} /> {t.backToLibrary}
+              </button>
+              <span className="detail-breadcrumb">DECK LIBRARY · {t.gameDetails}</span>
+            </div>
             <div className="status-cluster">
               <Wifi size={15} />
               <span className="status-battery">
@@ -950,33 +1131,8 @@ export default function App() {
               </span>
               <span>{clock}</span>
             </div>
-          </div>
-        </header>
-      ) : (
-        <header className="top-bar">
-          <div className="detail-topbar">
-            <button
-              type="button"
-              className="back-pill"
-              onClick={() => {
-                sound.backSwoop();
-                setSelectedGameId(null);
-              }}
-            >
-              <ChevronLeft size={16} /> {t.backToLibrary}
-            </button>
-            <span className="detail-breadcrumb">DECK LIBRARY · {t.gameDetails}</span>
-          </div>
-          <div className="status-cluster">
-            <Wifi size={15} />
-            <span className="status-battery">
-              {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
-              {sys.battery_percent ?? 84}%
-            </span>
-            <span>{clock}</span>
-          </div>
-        </header>
-      )}
+          </header>
+        )}
 
       {/* MAIN VIEWPORT */}
       <main className="main-viewport">
@@ -1493,65 +1649,69 @@ export default function App() {
               })}
             </div>
           </section>
-        ) : tab === 'sync' ? (
-          <section className="page-enter" key="sync">
+        ) : tab === 'favorites' ? (
+          <section className="page-enter" key="favorites">
             <div className="section-head">
               <div>
-                <h1>{t.syncTitle}</h1>
-                <p>{t.syncSubtitle}</p>
+                <h1>Favoritos</h1>
+                <p>Acceso directo a tus juegos y ports marcados con estrella.</p>
               </div>
+              <span className="toolbar-count">{favoriteGames.length} favoritos</span>
             </div>
-            <div className="glass-panel">
-              <div className="action-row">
-                <button
-                  type="button"
-                  className="btn-tactile btn-accent-glow"
-                  onClick={async () => {
-                    sound.confirmChime();
-                    const next = await startPairing();
-                    if (next) setState((prev) => ({ ...prev, sync: next }));
-                    showToast(t.toastPaired);
-                  }}
-                >
-                  <RefreshCw size={16} /> {t.generateCode}
-                </button>
-                <button
-                  type="button"
-                  className="btn-tactile"
-                  onClick={async () => {
-                    sound.backSwoop();
-                    const next = await revokePairing();
-                    if (next) setState((prev) => ({ ...prev, sync: next }));
-                    showToast(t.toastRevoked);
-                  }}
-                >
-                  {t.revokeLink}
-                </button>
+            {favoriteGames.length > 0 ? (
+              <div className="cover-grid">
+                {favoriteGames.map((game) => (
+                  <button
+                    key={game.id}
+                    type="button"
+                    className="game-card"
+                    onClick={() => {
+                      sound.confirmChime();
+                      setSelectedGameId(game.id);
+                    }}
+                  >
+                    <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
+                    <div className="card-meta">
+                      <strong>{game.name}</strong>
+                      <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
+                    </div>
+                  </button>
+                ))}
               </div>
-              <div className="code-box">
-                <div className="code-tile">
-                  <span>{t.deckAddress}</span>
-                  <strong>{state.sync.endpoint || '—'}</strong>
-                </div>
-                <div className="code-tile">
-                  <span>{t.pairCode}</span>
-                  <strong>{state.sync.pairing_code || '— — — — — —'}</strong>
-                </div>
+            ) : (
+              <div className="glass-panel">
+                <p style={{ margin: 0, color: 'var(--dim)' }}>
+                  Todavía no marcaste ningún favorito. Abrí un juego en Biblioteca y tocá la estrella para fijarlo acá.
+                </p>
               </div>
-              {state.sync.received_folders && state.sync.received_folders.length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <strong style={{ fontSize: '0.86rem', fontFamily: 'var(--font-display)' }}>
-                    Carpetas recibidas desde Deckstop ({state.sync.received_folders.length})
-                  </strong>
-                  <div className="tech-tags" style={{ marginTop: 8 }}>
-                    {state.sync.received_folders.map((folder) => (
-                      <span key={folder} className="tech-tag">{folder}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
           </section>
+        ) : tab === 'emulators' ? (
+          <EmulatorsSection
+            ecosystem={ecosystem}
+            switch2Emulators={state.switch2_emulators.emulators}
+            language={prefs.language}
+          />
+        ) : tab === 'emudeck' ? (
+          <EmuDeckSection
+            ecosystem={ecosystem}
+            onEcosystemChange={setEcosystem}
+            showToast={showToast}
+          />
+        ) : tab === 'bios' ? (
+          <BiosSavesSection
+            ecosystem={ecosystem}
+            onEcosystemChange={setEcosystem}
+            showToast={showToast}
+          />
+        ) : tab === 'sync' ? (
+          <SyncSection
+            sync={state.sync}
+            ecosystem={ecosystem}
+            onSyncChange={(next) => setState((prev) => ({ ...prev, sync: next }))}
+            onEcosystemChange={setEcosystem}
+            showToast={showToast}
+          />
         ) : tab === 'tools' ? (
           <section className="page-enter" key="tools">
             <div className="section-head">
@@ -1903,6 +2063,7 @@ export default function App() {
           </div>
         </div>
       </footer>
+      </div>
 
       {/* PORT DETAIL MODAL */}
       {selectedPort && (

@@ -1365,9 +1365,11 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 self._send(200, {'ok': True, 'version': __version__, 'demo': state.demo})
                 return
             if parsed.path == '/api/state':
+                from . import ecosystem
                 lib = state.library()
                 bat = _read_battery()
                 upd_items = state.updates_cache.get('items') or []
+                volumes = ecosystem.storage_volumes() if not state.demo else []
                 self._send(200, {
                     'version': __version__,
                     'demo': state.demo,
@@ -1382,7 +1384,12 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     'switch2_ports_count': sum(1 for c in state.catalog_cache if c.get('platform') == 'Switch 2'),
                     'battery_percent': bat['battery_percent'],
                     'charging': bat['charging'],
+                    'storage': volumes,
                 })
+                return
+            if parsed.path == '/api/ecosystem':
+                from . import ecosystem
+                self._send(200, ecosystem.build_ecosystem_summary(store, include_counts=True))
                 return
             if parsed.path == '/api/jobs':
                 with state.lock:
@@ -1503,6 +1510,38 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     return
                 if parsed.path == '/api/sync/revoke':
                     self._send(200, state.revoke_pairing())
+                    return
+                if parsed.path == '/api/ecosystem/rescan':
+                    from . import ecosystem
+                    self._send(200, ecosystem.build_ecosystem_summary(store, include_counts=True))
+                    return
+                if parsed.path == '/api/sync/prefs':
+                    from . import ecosystem
+                    prefs = ecosystem.save_sync_prefs(store, body if isinstance(body, dict) else {})
+                    summary = ecosystem.build_ecosystem_summary(store, include_counts=True)
+                    summary['sync_prefs'] = prefs
+                    self._send(200, summary)
+                    return
+                if parsed.path == '/api/sync/open-folder':
+                    from . import ecosystem
+                    raw_path = str(body.get('path') or '').strip()
+                    cat_id = str(body.get('category') or '').strip()
+                    if cat_id and not raw_path:
+                        dest, _ = ecosystem.resolve_category_path(cat_id, store)
+                        dest.mkdir(parents=True, exist_ok=True)
+                        raw_path = str(dest)
+                    p = pathlib.Path(raw_path).expanduser()
+                    p.mkdir(parents=True, exist_ok=True)
+                    subprocess.Popen(['xdg-open', str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._send(200, {'ok': True, 'path': str(p)})
+                    return
+                if parsed.path == '/api/bios/import':
+                    from . import ecosystem
+                    src = str(body.get('source') or '').strip()
+                    if not src:
+                        raise ValueError('Ingresá la ruta local de la carpeta o ZIP con tus BIOS.')
+                    res = ecosystem.import_local_bios(store, src)
+                    self._send(200, res)
                     return
                 if parsed.path == '/api/library/scan':
                     self._send(200, state.rescan_library())

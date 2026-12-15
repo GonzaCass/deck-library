@@ -15,14 +15,39 @@ def save_settings(value,store=None):
 def emudeck_paths(home=None):
     home=pathlib.Path(home or pathlib.Path.home());file=home/'.config/EmuDeck/settings.sh';found={}
     if file.exists():
-        for line in file.read_text().splitlines():
-            match=re.fullmatch(r'\s*(emulationPath|romsPath|emusFolder|savesPath)\s*=\s*(.*?)\s*',line)
+        for line in file.read_text(errors='replace').splitlines():
+            match=re.fullmatch(r'\s*(emulationPath|romsPath|biosPath|emusFolder|savesPath|storagePath|toolsPath|ESDEscrapData|esdeThemeName)\s*=\s*(.*?)\s*',line)
             if not match:continue
-            raw=match.group(2).split(' #')[0].replace('"','').replace("'",'')
+            raw=match.group(2).split(' #')[0].replace('"','').replace("'",'').strip()
             raw=raw.replace('${HOME}',str(home)).replace('$HOME',str(home))
-            if raw.startswith('/') and not any(c in raw for c in ('`','$','\n',';')):found[match.group(1)]=str(pathlib.Path(raw))
+            if match.group(1)=='esdeThemeName':
+                found[match.group(1)]=raw
+            elif raw.startswith('/') and not any(c in raw for c in ('`','$','\n',';')):
+                found[match.group(1)]=str(pathlib.Path(raw))
     root=pathlib.Path(found.get('emulationPath',home/'Emulation'))
-    return {'installed':file.exists() or (home/'.config/EmuDeck/backend').is_dir(),'root':str(root),'roms':found.get('romsPath',str(root/'roms')),'launchers':str(root/'tools/launchers'),'apps':found.get('emusFolder',str(home/'Applications'))}
+    if not root.is_dir():
+        for sd_root in sorted(pathlib.Path('/run/media').glob('*/Emulation')) + sorted(pathlib.Path('/run/media').glob('*/*/Emulation')):
+            if sd_root.is_dir():
+                root=sd_root
+                break
+    esde_dir=next((cand for cand in (home/'ES-DE',home/'.emulationstation') if cand.is_dir()),home/'ES-DE')
+    return {
+        'installed':file.exists() or (home/'.config/EmuDeck/backend').is_dir() or (root/'roms').is_dir(),
+        'root':str(root),
+        'roms':found.get('romsPath',str(root/'roms')),
+        'bios':found.get('biosPath',str(root/'bios')),
+        'saves':found.get('savesPath',str(root/'saves')),
+        'storage':found.get('storagePath',str(root/'storage')),
+        'tools':found.get('toolsPath',str(root/'tools')),
+        'texturepacks':str(root/'texturepacks'),
+        'hdpacks':str(root/'hdpacks'),
+        'esde_media':found.get('ESDEscrapData',str(root/'tools/downloaded_media')),
+        'esde':str(esde_dir),
+        'esde_installed':esde_dir.is_dir(),
+        'esde_theme':found.get('esdeThemeName',''),
+        'launchers':str(root/'tools/launchers'),
+        'apps':found.get('emusFolder',str(home/'Applications')),
+    }
 
 def flatpak_apps():
     try:return set(subprocess.check_output(['flatpak','list','--app','--columns=application'],text=True,stderr=subprocess.DEVNULL,timeout=10).splitlines())

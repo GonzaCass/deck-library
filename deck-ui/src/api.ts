@@ -96,6 +96,97 @@ export interface SyncStatus {
   error?: string;
 }
 
+export interface StorageVolume {
+  id: string;
+  label: string;
+  kind: 'internal' | 'sd' | 'disk' | string;
+  path: string;
+  mount: string;
+  total_bytes: number;
+  used_bytes: number;
+  free_bytes: number;
+  reserve_bytes: number;
+  usable_bytes: number;
+  used_percent: number;
+  low_space: boolean;
+}
+
+export interface MirrorCategory {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  os_policy: string;
+  path: string;
+  origin: string;
+  exists: boolean;
+  files: number;
+  bytes: number;
+  truncated: boolean;
+  volume_id: string;
+  volume_free_bytes: number;
+}
+
+export interface NativeEmulatorInfo {
+  id: string;
+  name: string;
+  systems: string;
+  os: string;
+  installed: boolean;
+  source: string;
+  command: string;
+  flatpak_id: string;
+}
+
+export interface EcosystemSummary {
+  os: string;
+  sync_root: string;
+  decklibrary_root: string;
+  emudeck: {
+    installed: boolean;
+    root: string;
+    roms: string;
+    bios: string;
+    saves: string;
+    storage: string;
+    tools: string;
+    texturepacks: string;
+    hdpacks: string;
+    esde_media: string;
+    esde: string;
+    esde_installed: boolean;
+    esde_theme: string;
+    launchers: string;
+    apps: string;
+  };
+  esde: {
+    installed: boolean;
+    root: string;
+    theme: string;
+    gamelists_path: string;
+    themes_path: string;
+    collections_path: string;
+    settings_path: string;
+    media_path: string;
+    gamelists_count: number;
+    themes_count: number;
+    collections_count: number;
+    media_systems_count: number;
+  };
+  storage: StorageVolume[];
+  emulators: NativeEmulatorInfo[];
+  categories: MirrorCategory[];
+  advanced_roots: Array<{ id: string; label: string; path: string }>;
+  sync_prefs: {
+    prefer_emudeck: boolean;
+    conflict_policy: 'newer' | 'skip' | 'overwrite';
+    easy_categories: string[];
+    custom_routes: Record<string, string>;
+  };
+  bios_summary: { path: string; origin: string; files: number; bytes: number };
+  saves_summary: { path: string; origin: string; files: number; bytes: number };
+}
+
 export interface AppState {
   version: string;
   demo: boolean;
@@ -110,6 +201,7 @@ export interface AppState {
   switch2_ports_count: number;
   battery_percent?: number | null;
   charging?: boolean;
+  storage?: StorageVolume[];
 }
 
 export interface GamePreset {
@@ -406,4 +498,33 @@ export async function startPairing() {
 
 export async function revokePairing() {
   return request<SyncStatus>('/api/sync/revoke', { method: 'POST' });
+}
+
+export async function fetchEcosystem() {
+  return request<EcosystemSummary>('/api/ecosystem');
+}
+
+export async function rescanEcosystem() {
+  return request<EcosystemSummary>('/api/ecosystem/rescan', { method: 'POST' });
+}
+
+export async function saveSyncPrefs(patch: Partial<EcosystemSummary['sync_prefs']>) {
+  return requestJson<EcosystemSummary>('/api/sync/prefs', {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  });
+}
+
+export async function openSyncFolder(opts: { path?: string; category?: string }) {
+  return requestJson<{ ok: boolean; path: string }>('/api/sync/open-folder', {
+    method: 'POST',
+    body: JSON.stringify(opts),
+  });
+}
+
+export async function importLocalBios(source: string) {
+  return requestJson<{ ok: boolean; destination: string; origin: string; copied: number; skipped: number; skipped_os: number; bytes: number }>(
+    '/api/bios/import',
+    { method: 'POST', body: JSON.stringify({ source }) }
+  );
 }
