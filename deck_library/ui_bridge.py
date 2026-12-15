@@ -267,6 +267,8 @@ def _load_catalog(repo_root: pathlib.Path, store: Store | None = None) -> list[d
             cleaned['platform'] = _normalize_catalog_platform(cleaned.get('list') or raw.get('category', ''))
             cleaned['game_title'] = raw.get('game_title') or cleaned.get('game_title') or cleaned['name']
             cleaned['supported_os'] = raw.get('supported_os') or cleaned.get('supported_os') or ['linux', 'windows']
+            if raw.get('original_data') and not cleaned.get('original_data'):
+                cleaned['original_data'] = raw['original_data']
             seen[cleaned['repository'].lower()] = cleaned
 
     sources: list[pathlib.Path] = []
@@ -473,7 +475,53 @@ def _is_non_game_artifact(entry: Entry) -> bool:
     return False
 
 
-def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict, store: Store | None = None, catalog_by_repo: dict | None = None) -> dict:
+def _missing_for_entry(
+    entry: Entry,
+    cat_item: dict | None,
+    games_pairs: list[tuple[str, str]],
+) -> tuple[str, str]:
+    """Return (short_badge_label, detailed_reason) if the game/port is missing required files, else ('', '')."""
+    src = getattr(entry, 'source', '') or ''
+    if src.startswith('/') and not pathlib.Path(src).exists():
+        if entry.kind == 'emulated':
+            return ('Falta el juego', f'No se encuentra el archivo del juego en {src}')
+        return ('Falta archivo', f'No se encuentra el archivo en {src}')
+
+    cmd = getattr(entry, 'command', []) or []
+    if cmd and str(cmd[0]).startswith('/') and not pathlib.Path(str(cmd[0])).exists():
+        return ('Falta ejecutable', f'No se encuentra el lanzador: {cmd[0]}')
+
+    if cat_item is not None and (entry.kind == 'port' or (entry.metadata or {}).get('port_repository')):
+        try:
+            reqs = ports.requirements(cat_item, games_pairs) or []
+        except Exception:
+            reqs = []
+        failing = [str(text) for ok_flag, text in reqs if ok_flag is False]
+        if failing:
+            import re
+            combined = ' '.join(failing).lower()
+            if re.search(r'\bbios\b', combined):
+                return ('Falta BIOS', failing[0])
+            if re.search(r'\b(claves?|keys\.txt|prod\.keys|title\.keys)\b', combined):
+                return ('Faltan claves', failing[0])
+            if re.search(r'(archivos originales|\.nup|\bdisco\b|\brom\b|\biso\b|\bexefs\b|\bcopia\b|\bapk\b)', combined):
+                return ('Falta el juego', failing[0])
+            return ('Falta configurar', failing[0])
+        # Also detect Switch 2 / PC recomp ports that only have a setup/builder AppImage or script without extracted game data yet
+        src_name = pathlib.Path(src).name.lower() if src else ''
+        if 'setup' in src_name and entry.kind == 'port':
+            return ('Falta el juego', 'El port solo tiene el instalador/configurador; falta cargar los archivos originales del juego.')
+    return ('', '')
+
+
+def _entry_to_ui(
+    entry: Entry,
+    favorites: set[str],
+    profiles: dict,
+    store: Store | None = None,
+    catalog_by_repo: dict | None = None,
+    games_pairs: list[tuple[str, str]] | None = None,
+) -> dict:
     meta = entry.metadata or {}
     repo = str(meta.get('port_repository') or meta.get('repository') or '')
     cat_item = (catalog_by_repo or {}).get(repo.lower()) if repo else None
@@ -483,6 +531,7 @@ def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict, store: Store
     cover = _resolve_cover(entry)
     if not cover and cat_item and store is not None:
         cover = _cached_port_icon(store, cat_item)
+    missing_label, missing_reason = _missing_for_entry(entry, cat_item, games_pairs or [])
     return {
         'id': entry.id,
         'name': entry.name,
@@ -501,6 +550,8 @@ def _entry_to_ui(entry: Entry, favorites: set[str], profiles: dict, store: Store
         'repository': repo,
         'cover_path': cover,
         'note': meta.get('note') or (cat_item or {}).get('note') or '',
+        'missing_label': missing_label,
+        'missing_reason': missing_reason,
     }
 
 
@@ -679,9 +730,10 @@ class BridgeState:
         if hidden_ids:
             entries = [e for e in entries if e.id not in hidden_ids]
         entries = [e for e in entries if not _is_non_game_artifact(e)]
+        all_games_pairs = [(e.name, getattr(e, 'source', '')) for e in self.store.load()]
         favs = self._favorites()
         profs = self._profiles()
-        return [_entry_to_ui(e, favs, profs, self.store, self.catalog_by_repo) for e in entries]
+        return [_entry_to_ui(e, favs, profs, self.store, self.catalog_by_repo, all_games_pairs) for e in entries]
 
     def hidden_games(self) -> list[dict]:
         try:

@@ -18,6 +18,8 @@ export interface GameItem {
   cover_path?: string;
   accent?: string;
   note: string;
+  missing_label?: string;
+  missing_reason?: string;
 }
 
 export interface CatalogPort {

@@ -20,6 +20,7 @@ import {
   Search,
   Sparkles,
   Star,
+  TriangleAlert,
   Volume2,
   VolumeX,
   Wifi,
@@ -163,6 +164,11 @@ const CoverGraphic = React.memo(function CoverGraphic({
         <div className="cover-art-fallback">
           <span className="cover-monogram">{monogram(game.name)}</span>
         </div>
+      )}
+      {game.missing_label && (
+        <span className="cover-missing-badge" title={game.missing_reason || game.missing_label}>
+          <TriangleAlert size={11} /> {game.missing_label}
+        </span>
       )}
       {showPlayPill && (
         <span
@@ -999,6 +1005,16 @@ export default function App() {
                 <p className="detail-subtitle">
                   {selectedGame.note || `${selectedGame.kind === 'port' ? t.nativePort : selectedGame.platform}`}
                 </p>
+
+                {selectedGame.missing_label && (
+                  <div className="missing-callout" role="status">
+                    <TriangleAlert size={16} />
+                    <div>
+                      <strong>{selectedGame.missing_label}</strong>
+                      {selectedGame.missing_reason && <span> · {selectedGame.missing_reason}</span>}
+                    </div>
+                  </div>
+                )}
 
                 <div className="action-row">
                   <button
