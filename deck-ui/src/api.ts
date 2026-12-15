@@ -83,6 +83,8 @@ export interface Preferences {
   sounds: boolean;
   sound_volume: number;
   ui_scale: number;
+  sidebar_visible?: boolean;
+  nav_layout?: 'sidebar' | 'topbar';
 }
 
 export interface SyncStatus {

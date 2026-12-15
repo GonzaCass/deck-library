@@ -20,6 +20,8 @@ import {
   Layers,
   Leaf,
   Library,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   RefreshCw,
   RotateCcw,
@@ -874,11 +876,29 @@ export default function App() {
     [showToast]
   );
 
+  const favoriteGames = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return state.library.filter((g) => g.favorite && (!q || g.name.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q)));
+  }, [state.library, search]);
+
+  const sidebarVisible = prefs.sidebar_visible !== false && prefs.nav_layout !== 'topbar';
+
+  const toggleSidebar = useCallback(() => {
+    const next = !sidebarVisible;
+    void updatePref({ sidebar_visible: next, nav_layout: next ? 'sidebar' : 'topbar' });
+  }, [sidebarVisible, updatePref]);
+
   const handleDeckAction = useCallback(
     (action: DeckAction) => {
+      if (action === 'toggleSidebar') {
+        toggleSidebar();
+        return;
+      }
       if (action === 'tabPrev' || action === 'tabNext') {
         const idx = TABS.indexOf(tab);
         const next = TABS[(idx + (action === 'tabNext' ? 1 : TABS.length - 1)) % TABS.length];
+        setSelectedPort(null);
+        setSelectedUpdate(null);
         switchTab(next);
         return;
       }
@@ -900,22 +920,23 @@ export default function App() {
         }
         return;
       }
-      if (tab === 'library' || tab === 'home') {
-        if (action === 'right' && activeList.length) {
+      if (tab === 'library' || tab === 'home' || tab === 'favorites') {
+        const list = tab === 'favorites' ? favoriteGames : activeList;
+        if (action === 'right' && list.length) {
           sound.navTick();
-          setFocusedIndex((i) => (i < 0 ? 0 : (i + 1) % activeList.length));
-        } else if (action === 'left' && activeList.length) {
+          setFocusedIndex((i) => (i < 0 ? 0 : (i + 1) % list.length));
+        } else if (action === 'left' && list.length) {
           sound.navTick();
-          setFocusedIndex((i) => (i <= 0 ? activeList.length - 1 : i - 1));
-        } else if (action === 'confirm' && focusedIndex >= 0 && activeList[focusedIndex]) {
+          setFocusedIndex((i) => (i <= 0 ? list.length - 1 : i - 1));
+        } else if (action === 'confirm' && focusedIndex >= 0 && list[focusedIndex]) {
           sound.confirmChime();
-          setSelectedGameId(activeList[focusedIndex].id);
-        } else if (action === 'options' && focusedIndex >= 0 && activeList[focusedIndex]) {
-          void handleFavorite(activeList[focusedIndex]);
+          setSelectedGameId(list[focusedIndex].id);
+        } else if (action === 'options' && focusedIndex >= 0 && list[focusedIndex]) {
+          void handleFavorite(list[focusedIndex]);
         }
       }
     },
-    [activeList, focusedIndex, handleFavorite, handlePlay, handleProfile, selectedGame, switchTab, tab]
+    [activeList, favoriteGames, focusedIndex, handleFavorite, handlePlay, handleProfile, selectedGame, switchTab, tab, toggleSidebar]
   );
 
   useDeckControls(handleDeckAction);
@@ -937,10 +958,6 @@ export default function App() {
   const inSteamCount = useMemo(() => state.library.filter((g) => g.in_steam).length, [state.library]);
   const platformCount = useMemo(() => new Set(state.library.map((g) => g.platform)).size, [state.library]);
   const missingCoversCount = useMemo(() => state.library.filter((g) => !g.cover_path && !g.cover_url).length, [state.library]);
-  const favoriteGames = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return state.library.filter((g) => g.favorite && (!q || g.name.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q)));
-  }, [state.library, search]);
   const updateItems: UpdateItem[] = state.updates_items || [];
   const primaryVolume = (ecosystem?.storage || state.storage || [])[0];
   const secondaryVolume = (ecosystem?.storage || state.storage || [])[1];
@@ -993,7 +1010,7 @@ export default function App() {
 
   return (
     <div
-      className="deck-shell"
+      className={`deck-shell ${sidebarVisible ? '' : 'sidebar-hidden'}`}
       data-theme={prefs.theme}
       data-animations={prefs.animations ? 'true' : 'false'}
       style={{ ['--ambient' as string]: ambientColor }}
@@ -1006,86 +1023,154 @@ export default function App() {
         />
       )}
 
-      {/* LEFT SIDEBAR NAVIGATION */}
-      <aside className="deck-sidebar" aria-label="Secciones de Deck Library">
-        <div className="sidebar-brand">
-          <div className="brand-icon">
-            <img src="./app-icon.png" alt="Deck Library" />
-          </div>
-          <div className="brand-title">
-            <strong>DECK</strong>
-            <span>LIBRARY</span>
-          </div>
-        </div>
-
-        <nav className="sidebar-nav">
-          {sidebarGroups.map((grp) => (
-            <div key={grp.group} className="sidebar-group">
-              <div className="sidebar-group-label">{grp.group}</div>
-              {grp.items.map((item) => {
-                const isActive = !selectedGame && tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`sidebar-item ${isActive ? 'active' : ''}`}
-                    onClick={() => switchTab(item.id)}
-                  >
-                    <span className="sidebar-item-left">
-                      {item.icon}
-                      <span>{item.label}</span>
-                    </span>
-                    {typeof item.badge === 'number' && item.badge > 0 && (
-                      <span className={item.accentBadge ? 'nav-badge' : 'sidebar-count'}>
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+      {/* LEFT SIDEBAR NAVIGATION (collapsible) */}
+      {sidebarVisible && (
+        <aside className="deck-sidebar" aria-label="Secciones de Deck Library">
+          <div className="sidebar-brand">
+            <div className="brand-icon">
+              <img src="./app-icon.png" alt="Deck Library" />
             </div>
-          ))}
-        </nav>
-
-        <div className="sidebar-footer">
-          {primaryVolume && (
+            <div className="brand-title" style={{ flex: 1 }}>
+              <strong>DECK</strong>
+              <span>LIBRARY</span>
+            </div>
             <button
               type="button"
-              className={`sidebar-storage ${primaryVolume.low_space ? 'warn' : ''}`}
-              onClick={() => switchTab('emudeck')}
-              title={`${primaryVolume.label}: ${formatBytes(primaryVolume.free_bytes)} libres`}
+              className="sidebar-collapse-btn"
+              title="Ocultar barra lateral (SELECT / F2)"
+              aria-label="Ocultar barra lateral"
+              onClick={toggleSidebar}
             >
-              <div className="sidebar-storage-head">
-                <span><HardDrive size={12} /> NVMe</span>
-                <strong>{formatBytes(primaryVolume.free_bytes)}</strong>
-              </div>
-              <div className="sidebar-storage-bar">
-                <div style={{ width: `${Math.min(100, primaryVolume.used_percent)}%` }} />
-              </div>
-              {secondaryVolume && (
-                <div className="sidebar-storage-sub">
-                  <span>SD</span>
-                  <span>{formatBytes(secondaryVolume.free_bytes)} libres</span>
-                </div>
-              )}
+              <PanelLeftClose size={16} />
             </button>
-          )}
-        </div>
-      </aside>
+          </div>
+
+          <nav className="sidebar-nav">
+            {sidebarGroups.map((grp) => (
+              <div key={grp.group} className="sidebar-group">
+                <div className="sidebar-group-label">{grp.group}</div>
+                {grp.items.map((item) => {
+                  const isActive = !selectedGame && tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`sidebar-item ${isActive ? 'active' : ''}`}
+                      onClick={() => switchTab(item.id)}
+                    >
+                      <span className="sidebar-item-left">
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </span>
+                      {typeof item.badge === 'number' && item.badge > 0 && (
+                        <span className={item.accentBadge ? 'nav-badge' : 'sidebar-count'}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          <div className="sidebar-footer">
+            {primaryVolume && (
+              <button
+                type="button"
+                className={`sidebar-storage ${primaryVolume.low_space ? 'warn' : ''}`}
+                onClick={() => switchTab('emudeck')}
+                title={`${primaryVolume.label}: ${formatBytes(primaryVolume.free_bytes)} libres`}
+              >
+                <div className="sidebar-storage-head">
+                  <span><HardDrive size={12} /> NVMe</span>
+                  <strong>{formatBytes(primaryVolume.free_bytes)}</strong>
+                </div>
+                <div className="sidebar-storage-bar">
+                  <div style={{ width: `${Math.min(100, primaryVolume.used_percent)}%` }} />
+                </div>
+                {secondaryVolume && (
+                  <div className="sidebar-storage-sub">
+                    <span>SD</span>
+                    <span>{formatBytes(secondaryVolume.free_bytes)} libres</span>
+                  </div>
+                )}
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
 
       {/* RIGHT CONTENT COLUMN */}
       <div className="deck-content-col">
         {/* TOP BAR */}
         {!selectedGame ? (
           <header className="top-bar">
-            <div className="top-section-heading">
-              <span className="top-section-title">{sectionTitleMap[tab]}</span>
-              {ecosystem?.emudeck?.installed && (
-                <span className="top-eco-chip" onClick={() => switchTab('emudeck')}>
-                  EmuDeck{ecosystem.esde?.installed ? ' + ES-DE' : ''}
-                </span>
-              )}
-            </div>
+            {sidebarVisible ? (
+              <div className="top-section-heading">
+                <button
+                  type="button"
+                  className="sidebar-collapse-btn"
+                  title="Ocultar barra lateral (SELECT / F2)"
+                  aria-label="Ocultar barra lateral"
+                  onClick={toggleSidebar}
+                >
+                  <PanelLeftClose size={16} />
+                </button>
+                <span className="top-section-title">{sectionTitleMap[tab]}</span>
+                {ecosystem?.emudeck?.installed && (
+                  <span className="top-eco-chip" onClick={() => switchTab('emudeck')}>
+                    EmuDeck{ecosystem.esde?.installed ? ' + ES-DE' : ''}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="topbar-compact-left">
+                <button
+                  type="button"
+                  className="sidebar-collapse-btn"
+                  title="Mostrar barra lateral (SELECT / F2)"
+                  aria-label="Mostrar barra lateral"
+                  onClick={toggleSidebar}
+                >
+                  <PanelLeftOpen size={16} />
+                </button>
+                <div className="brand-icon" style={{ width: 30, height: 30 }}>
+                  <img src="./app-icon.png" alt="Deck Library" />
+                </div>
+                <nav className="nav-pill-bar compact-scroll" aria-label="Navegación principal">
+                  <button
+                    type="button"
+                    className="bumper-nav-btn"
+                    title="Sección anterior (L1)"
+                    onClick={() => handleDeckAction('tabPrev')}
+                  >
+                    L1
+                  </button>
+                  {TABS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`nav-tab compact ${tab === id ? 'active' : ''}`}
+                      onClick={() => switchTab(id)}
+                    >
+                      <span>{sectionTitleMap[id]}</span>
+                      {id === 'updates' && updateItems.length > 0 && (
+                        <span className="nav-badge">{updateItems.length}</span>
+                      )}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="bumper-nav-btn"
+                    title="Siguiente sección (R1)"
+                    onClick={() => handleDeckAction('tabNext')}
+                  >
+                    R1
+                  </button>
+                </nav>
+              </div>
+            )}
 
             <div className="top-right">
               <label className="search-pill">
@@ -1745,23 +1830,39 @@ export default function App() {
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                     <Wrench size={18} color="#22d3ee" />
-                    <strong>Tema clásico (Legacy)</strong>
+                    <strong>Temas e interfaz (volver a versiones anteriores)</strong>
                   </div>
                   <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
-                    Cambiá a la interfaz legacy de Deck Library (GTK) manteniendo todos tus juegos, ports, perfiles y ajustes. Podés volver al tema moderno cuando quieras.
+                    Elegí en cualquier momento entre el diseño moderno con barra lateral, la barra superior flotante o la interfaz clásica Legacy (GTK). Todos comparten tu biblioteca y ajustes.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn-tactile btn-accent-glow"
-                  onClick={async () => {
-                    sound.confirmChime();
-                    showToast('Cambiando al tema legacy…');
-                    await openClassicGtk();
-                  }}
-                >
-                  <RotateCcw size={15} /> Volver al tema legacy
-                </button>
+                <div className="action-row">
+                  <button
+                    type="button"
+                    className={`btn-tactile ${sidebarVisible ? 'btn-accent-glow' : ''}`}
+                    onClick={() => void updatePref({ sidebar_visible: true, nav_layout: 'sidebar' })}
+                  >
+                    <PanelLeftOpen size={15} /> Barra lateral
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-tactile ${!sidebarVisible ? 'btn-accent-glow' : ''}`}
+                    onClick={() => void updatePref({ sidebar_visible: false, nav_layout: 'topbar' })}
+                  >
+                    <PanelLeftClose size={15} /> Barra superior
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-tactile"
+                    onClick={async () => {
+                      sound.confirmChime();
+                      showToast('Cambiando al tema legacy…');
+                      await openClassicGtk();
+                    }}
+                  >
+                    <RotateCcw size={15} /> Tema Legacy (GTK)
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -2007,22 +2108,38 @@ export default function App() {
                 </div>
                 <div className="setting-row">
                   <div>
-                    <strong>Interfaz de Deck Library</strong>
+                    <strong>Diseño de interfaz / Temas anteriores</strong>
                     <div style={{ fontSize: '0.78rem', color: 'var(--dim)', marginTop: 2 }}>
-                      Ambos temas comparten todos tus juegos, ports y ajustes.
+                      Alterná entre barra lateral, barra superior (sin barra izquierda) o volver al tema Legacy GTK.
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="console-picker-btn"
-                    onClick={async () => {
-                      sound.confirmChime();
-                      showToast('Cambiando al tema legacy…');
-                      await openClassicGtk();
-                    }}
-                  >
-                    <RotateCcw size={14} /> Volver al tema legacy
-                  </button>
+                  <div className="segment-group">
+                    <button
+                      type="button"
+                      className={`segment-btn ${sidebarVisible ? 'active' : ''}`}
+                      onClick={() => void updatePref({ sidebar_visible: true, nav_layout: 'sidebar' })}
+                    >
+                      Barra lateral
+                    </button>
+                    <button
+                      type="button"
+                      className={`segment-btn ${!sidebarVisible ? 'active' : ''}`}
+                      onClick={() => void updatePref({ sidebar_visible: false, nav_layout: 'topbar' })}
+                    >
+                      Barra superior
+                    </button>
+                    <button
+                      type="button"
+                      className="segment-btn"
+                      onClick={async () => {
+                        sound.confirmChime();
+                        showToast('Cambiando al tema legacy…');
+                        await openClassicGtk();
+                      }}
+                    >
+                      Legacy GTK
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2046,7 +2163,8 @@ export default function App() {
                 <span className="hint-item"><span className="btn-glyph a">A</span> {t.selectHint}</span>
                 <span className="hint-item"><span className="btn-glyph x">X</span> {t.searchHint}</span>
                 <span className="hint-item"><span className="btn-glyph y">Y</span> {t.optionsHint}</span>
-                <span className="hint-item"><span className="btn-glyph bumper">LB / RB</span> {t.tabsHint}</span>
+                <span className="hint-item"><span className="btn-glyph bumper">L1 / R1</span> {t.tabsHint}</span>
+                <span className="hint-item"><span className="btn-glyph bumper">SELECT</span> Barra</span>
                 <span className="hint-item"><span className="btn-glyph b">B</span> {t.backHint}</span>
               </>
             )}

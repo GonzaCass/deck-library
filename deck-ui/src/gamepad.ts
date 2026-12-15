@@ -14,7 +14,8 @@ export type DeckAction =
   | 'search'
   | 'options'
   | 'tabPrev'
-  | 'tabNext';
+  | 'tabNext'
+  | 'toggleSidebar';
 
 export function useDeckControls(onAction: (action: DeckAction) => void) {
   const cbRef = useRef(onAction);
@@ -72,14 +73,20 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
         case 'q':
         case 'Q':
         case '[':
+        case 'PageUp':
           e.preventDefault();
           cbRef.current('tabPrev');
           break;
         case 'e':
         case 'E':
         case ']':
+        case 'PageDown':
           e.preventDefault();
           cbRef.current('tabNext');
+          break;
+        case 'F2':
+          e.preventDefault();
+          cbRef.current('toggleSidebar');
           break;
       }
     };
@@ -102,8 +109,9 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
         edge(1, 'back');     // B
         edge(2, 'search');   // X
         edge(3, 'options');  // Y
-        edge(4, 'tabPrev');  // LB
-        edge(5, 'tabNext');  // RB
+        edge(4, 'tabPrev');       // L1 / LB
+        edge(5, 'tabNext');       // R1 / RB
+        edge(8, 'toggleSidebar'); // View / Select (toggle left sidebar)
 
         const ax = pad.axes[0] ?? 0;
         const ay = pad.axes[1] ?? 0;

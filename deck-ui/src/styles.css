@@ -2006,3 +2006,73 @@ body,
   font-size: 0.76rem;
   color: var(--dim);
 }
+
+
+/* Collapsible Sidebar & Compact Topbar Mode */
+.deck-shell.sidebar-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar-collapse-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sidebar-collapse-btn:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: var(--line-strong);
+}
+
+.topbar-compact-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.nav-pill-bar.compact-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+  padding: 4px 6px;
+}
+
+.nav-pill-bar.compact-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-tab.compact {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bumper-nav-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font: 800 0.68rem/1 var(--font-display);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bumper-nav-btn:hover {
+  background: rgba(34, 211, 238, 0.22);
+  border-color: rgba(34, 211, 238, 0.5);
+}

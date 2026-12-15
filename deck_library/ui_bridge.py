@@ -151,6 +151,8 @@ def _default_prefs() -> dict:
         'sounds': True,
         'sound_volume': 0.65,
         'ui_scale': 1.0,
+        'sidebar_visible': True,
+        'nav_layout': 'sidebar',
     }
 
 
@@ -179,7 +181,7 @@ def _load_prefs(store: Store) -> dict:
 
 def _save_prefs(store: Store, updates: dict) -> dict:
     prefs = _load_prefs(store)
-    allowed = {'language', 'theme', 'animations', 'sounds', 'sound_volume', 'ui_scale'}
+    allowed = {'language', 'theme', 'animations', 'sounds', 'sound_volume', 'ui_scale', 'sidebar_visible', 'nav_layout'}
     for k, v in updates.items():
         if k in allowed:
             prefs[k] = v
