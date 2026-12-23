@@ -91,6 +91,21 @@ class UiBridgeAndCatalogTests(unittest.TestCase):
                 time.sleep(0.2)
             self.assertFalse(running())
 
+    def test_games_received_from_the_pc_are_listed_and_copies_of_the_app_are_not(self):
+        from deck_library.models import Entry
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(pathlib.Path(tmp))
+            sources = {
+                'Tekken 3': '/home/deck/DeckLibrary/roms/psx/Tekken 3-9cbb/Tekken 3.chd',
+                'Celeste': '/run/media/deck/SD/DeckLibrary/ports/Celeste-12ab/start.sh',
+                'Orbitals': '/home/deck/DeckLibrary/Recibidos-de-Deckstop/orbitals/run.sh',
+                'Codex': '/home/deck/Applications/DeckLibrary/app.py',
+                'Codex 2': '/home/deck/deck-library-dev/launch.sh',
+            }
+            store.save([Entry(name, ['/bin/true', name], 'custom', 'Linux', source, '') for name, source in sources.items()])
+            names = {game['name'] for game in ui_bridge.BridgeState(store, pathlib.Path(ui_bridge.__file__).parent.parent).library()}
+            self.assertEqual(names, {'Tekken 3', 'Celeste', 'Orbitals'})
+
 
 if __name__ == '__main__':
     unittest.main()

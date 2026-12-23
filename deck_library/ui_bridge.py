@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, bug_report, cover_thumbs, ports, ui_jobs, ui_sound
+from . import __version__, bug_report, cover_thumbs, layout, ports, ui_jobs, ui_sound
 from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 from .ui_community import Community
@@ -554,6 +554,9 @@ def _preset_slot(name: str) -> str:
     return 'balanced'
 
 
+_GAME_FOLDER = re.compile('/decklibrary/(?:%s|recibidos-de-deckstop)/' % '|'.join(layout.SUBFOLDERS))
+
+
 def _is_non_game_artifact(entry: Entry) -> bool:
     """Filter out old Deck Library Codex/dev checkouts and dead updater shortcuts."""
     meta = entry.metadata or {}
@@ -561,7 +564,9 @@ def _is_non_game_artifact(entry: Entry) -> bool:
         return True
     name_low = (entry.name or '').strip().lower()
     src_low = (getattr(entry, 'source', '') or '').strip().lower()
-    if name_low.startswith('deck library') or '/deck-library-' in src_low or '/decklibrary' in src_low:
+    # Games received from the PC live in ~/DeckLibrary/roms and ~/DeckLibrary/ports: those are games, not copies of the app.
+    inside = _GAME_FOLDER.search(src_low)
+    if name_low.startswith('deck library') or not inside and ('/deck-library-' in src_low or '/decklibrary' in src_low):
         return True
     if name_low.endswith('updater.exe') and src_low and not pathlib.Path(entry.source).exists():
         return True
