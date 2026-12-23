@@ -74,7 +74,7 @@ export const CoverGraphic = React.memo(function CoverGraphic({
   const [failed, setFailed] = useState(false);
   const [isPortrait, setIsPortrait] = useState(true);
   const [fill, setFill] = useState<string | null>(null);
-  const src = coverSrc(game);
+  const src = coverSrc(game, showPlayPill ? 'small' : 'full');
   const accent = platformAccent(game.platform, game.accent);
 
   useEffect(() => {

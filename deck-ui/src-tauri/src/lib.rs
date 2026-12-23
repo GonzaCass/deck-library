@@ -3,6 +3,7 @@ use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{Manager, RunEvent, State};
 
@@ -35,6 +36,88 @@ fn log_bridge(msg: &str) {
     if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{msg}");
     }
+}
+
+/// Set once the interface has run for a moment.
+static WINDOW_READY: AtomicBool = AtomicBool::new(false);
+
+/// How the window draws. The graphics card draws and the picture reaches the window through shared memory, which
+/// does not depend on the compositor accepting the card's own buffers. When the interface does not start that way,
+/// the app opens again drawing with the processor, and keeps doing so until the next version.
+#[cfg(target_os = "linux")]
+mod drawing {
+    use super::*;
+    use std::os::unix::process::CommandExt;
+    use std::time::Duration;
+
+    const OFF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    const SHARED: &str = "WEBKIT_DMABUF_RENDERER_FORCE_SHM";
+    const WAIT: Duration = Duration::from_secs(20);
+
+    fn marker() -> Option<PathBuf> {
+        let cache = std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
+        Some(cache.join("deck-library").join("draw-with-processor"))
+    }
+
+    /// Choose before the window exists. Returns whether the choice has to be watched.
+    pub fn choose() -> bool {
+        if std::env::var_os(OFF).is_some() {
+            return false;
+        }
+        let failed = marker()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .is_some_and(|v| v.trim() == env!("CARGO_PKG_VERSION"));
+        if failed {
+            std::env::set_var(OFF, "1");
+            return false;
+        }
+        std::env::set_var(SHARED, "1");
+        true
+    }
+
+    pub fn watch(app: tauri::AppHandle) {
+        std::thread::spawn(move || {
+            std::thread::sleep(WAIT);
+            if WINDOW_READY.load(Ordering::SeqCst) {
+                return;
+            }
+            log_bridge("the interface did not start with the graphics card: opening again without it");
+            if let Some(path) = marker() {
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let _ = std::fs::write(path, env!("CARGO_PKG_VERSION"));
+            }
+            stop_bridge(&app);
+            if let Ok(exe) = std::env::current_exe() {
+                // Set for the new process as well, in case the marker could not be written.
+                let error = Command::new(exe)
+                    .args(std::env::args_os().skip(1))
+                    .env_remove(SHARED)
+                    .env(OFF, "1")
+                    .exec();
+                log_bridge(&format!("could not open again: {error}"));
+            }
+        });
+    }
+}
+
+fn stop_bridge(app: &tauri::AppHandle) {
+    if let Some(st) = app.try_state::<BridgeState>() {
+        if let Ok(mut guard) = st.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn window_ready() {
+    WINDOW_READY.store(true, Ordering::SeqCst);
 }
 
 fn find_app_py() -> Option<PathBuf> {
@@ -118,6 +201,8 @@ fn spawn_python_bridge() -> Option<(BridgeInfo, Child)> {
         "GSETTINGS_SCHEMA_DIR",
         "GDK_PIXBUF_MODULE_FILE",
         "GTK_IM_MODULE_FILE",
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+        "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
     ] {
         cmd.env_remove(var);
     }
@@ -250,17 +335,14 @@ fn open_external(url: String) -> Result<(), String> {
 
 #[tauri::command]
 fn quit_app(app_handle: tauri::AppHandle) {
-    if let Some(st) = app_handle.try_state::<BridgeState>() {
-        if let Ok(mut guard) = st.child.lock() {
-            if let Some(mut child) = guard.take() {
-                let _ = child.kill();
-            }
-        }
-    }
+    stop_bridge(&app_handle);
     app_handle.exit(0);
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    let watched = drawing::choose();
+
     let (info, child) = match spawn_python_bridge() {
         Some((i, c)) => (Some(i), Some(c)),
         None => (None, None),
@@ -277,20 +359,20 @@ pub fn run() {
             bridge_info,
             system_status,
             open_external,
-            quit_app
+            quit_app,
+            window_ready
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Deck Library Tauri application");
 
+    #[cfg(target_os = "linux")]
+    if watched {
+        drawing::watch(app.handle().clone());
+    }
+
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(st) = app_handle.try_state::<BridgeState>() {
-                if let Ok(mut guard) = st.child.lock() {
-                    if let Some(mut child) = guard.take() {
-                        let _ = child.kill();
-                    }
-                }
-            }
+            stop_bridge(app_handle);
         }
     });
 }

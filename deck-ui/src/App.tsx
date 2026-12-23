@@ -85,6 +85,7 @@ import {
   setGameHidden,
   setProfile,
   toggleFavorite,
+  windowReady,
 } from './api';
 import { sound } from './audio';
 import { JobPill, JobWindow, ScreenOff } from './JobView';
@@ -230,6 +231,12 @@ export default function App() {
   useEffect(() => {
     void loadLiveState();
   }, [loadLiveState]);
+
+  // A little after the first drawing: a graphics failure would have closed the page by then.
+  useEffect(() => {
+    const id = window.setTimeout(() => void windowReady(), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   // Open on the section chosen in Settings, once.
   const opened = useRef(false);

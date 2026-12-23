@@ -351,6 +351,11 @@ export async function getSystemStatus(): Promise<SystemStatus> {
   return { battery_percent: null, charging: false, steam_deck: true, os: 'linux' };
 }
 
+/** Tell the window that the interface is alive, so it keeps drawing with the graphics card. */
+export async function windowReady(): Promise<void> {
+  await tauriInvoke<void>('window_ready');
+}
+
 export async function openExternal(url: string): Promise<void> {
   const handled = await tauriInvoke<void>('open_external', { url });
   if (handled === null) {
@@ -392,16 +397,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T | null> {
   return res.ok ? res.data : null;
 }
 
-export function artPathSrc(path?: string): string | undefined {
+/** Lists ask for the small copy of a cover; a game's own page shows the original. */
+export function artPathSrc(path?: string, size: 'small' | 'full' = 'small'): string | undefined {
   if (path && bridge) {
-    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(path)}&token=${encodeURIComponent(bridge.token)}`;
+    return `http://127.0.0.1:${bridge.port}/api/art?path=${encodeURIComponent(path)}${size === 'small' ? '&size=small' : ''}&token=${encodeURIComponent(bridge.token)}`;
   }
   return undefined;
 }
 
-export function coverSrc(game: GameItem): string | undefined {
+export function coverSrc(game: GameItem, size: 'small' | 'full' = 'small'): string | undefined {
   if (game.cover_url) return game.cover_url;
-  return artPathSrc(game.cover_path);
+  return artPathSrc(game.cover_path, size);
 }
 
 export function portCoverSrc(port: CatalogPort): string | undefined {

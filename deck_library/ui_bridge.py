@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, ports, ui_jobs, ui_sound
+from . import __version__, cover_thumbs, ports, ui_jobs, ui_sound
 from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 from .ui_community import Community
@@ -1845,7 +1845,7 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 if not art_path or not pathlib.Path(art_path).is_file():
                     self._send(404, {'error': 'Sin carátula'})
                     return
-                p = pathlib.Path(art_path)
+                p = cover_thumbs.small(pathlib.Path(art_path), store.root / 'cover-small')
                 mime, _ = mimetypes.guess_type(str(p))
                 data = p.read_bytes()
                 self.send_response(200)
@@ -1866,6 +1866,8 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 if p.suffix.lower() not in ART_TYPES or not p.is_file() or p.stat().st_size > ART_LIMIT:
                     self._send(404, {'error': 'Not found'})
                     return
+                if qs.get('size', [''])[0] == 'small':
+                    p = cover_thumbs.small(p, store.root / 'cover-small')
                 mime, _ = mimetypes.guess_type(str(p))
                 data = p.read_bytes()
                 self.send_response(200)
