@@ -990,8 +990,6 @@ body,
   background: linear-gradient(155deg, color-mix(in srgb, var(--card-accent) 28%, #131a2c), #0b0f1b 78%);
   border: 2px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
   transition: transform 170ms var(--ease-out), border-color 170ms ease;
 }
 

@@ -83,7 +83,10 @@ export function moveFocus(dir: Extract<DeckAction, 'left' | 'right' | 'up' | 'do
   const forward = dir === 'right' || dir === 'down';
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
+  // Up and down stay in the menu or in the page; only left and right go from one to the other.
+  const menu = active.closest('aside');
   for (const el of reachable(root)) {
+    if (!across && el.closest('aside') !== menu) continue;
     if (el === active || el.contains(active) || active.contains(el)) continue;
     const inside = el.closest('[data-card]');
     if (inside && inside !== el) continue;
@@ -97,6 +100,7 @@ export function moveFocus(dir: Extract<DeckAction, 'left' | 'right' | 'up' | 'do
     if (score < bestScore) { bestScore = score; best = el; }
   }
   if (!best) return false;
+  if (!menu && best.closest('aside')) best = best.closest('aside')!.querySelector<HTMLElement>('[aria-current="page"]') ?? best;
   select(best);
   return true;
 }

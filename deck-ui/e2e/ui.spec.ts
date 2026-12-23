@@ -265,8 +265,13 @@ test('a game is left at the same place, and nothing that can be clicked is out o
   await open(page);
   await page.keyboard.press('e');
   await expect(page.locator('.game-card').first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
+  // Past the last row nothing happens, and left of the first card is the current section of the menu.
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('main')))).toBe(true);
+  for (let i = 0; i < 9; i += 1) if (!await page.evaluate(() => document.activeElement?.closest('aside'))) await page.keyboard.press('ArrowLeft');
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toContain('Mis juegos');
+  for (let i = 0; i < 9; i += 1) if (!await page.evaluate(() => document.activeElement?.classList.contains('game-card'))) await page.keyboard.press(i ? 'ArrowDown' : 'ArrowRight');
   const game = await page.evaluate(() => (document.activeElement as HTMLElement).dataset.game);
   expect(game).toBeTruthy();
   await page.keyboard.press('Enter');
