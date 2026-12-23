@@ -8,7 +8,7 @@ from . import switch_extract as sx
 
 SWITCH_PORTS={'revivedx/savagewindrecomp','k0nl/b2recomp'}
 # Ports that need the game updated to at least this version (the content-meta number and how people name it).
-SWITCH_MINIMUM={'revivedx/savagewindrecomp':{'label':'1.9.0','version':1114112}}
+from .port_setup import SWITCH_MINIMUM
 
 def minimum_for(repository):return SWITCH_MINIMUM.get(str(repository).lower())
 

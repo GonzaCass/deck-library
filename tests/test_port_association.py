@@ -17,6 +17,14 @@ class AssociationTests(unittest.TestCase):
             self.assertEqual(len(visible_entries(store.load(),association_exclusions=[original.id])[0]),2)
             rom.unlink();self.assertEqual(originals.rom_caption([original]),'ROM no disponible')
 
+    def test_the_emulator_version_comes_back_when_the_port_files_are_gone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            program=pathlib.Path(tmp)/'zelda.AppImage';program.write_bytes(b'x')
+            original=Entry('The Legend of Zelda Breath of the Wild',['eden'],kind='emulated',platform='Switch')
+            port=Entry('Savage Wind Recomp',[str(program)],kind='port',source=str(program),metadata={'game_title':'The Legend of Zelda: Breath of the Wild'})
+            self.assertEqual([e.id for e in visible_entries([original,port])[0]],[port.id])
+            program.unlink();self.assertEqual([e.id for e in visible_entries([original,port])[0]],[original.id,port.id])
+
     def test_platforms_and_conflicting_ids_do_not_auto_associate(self):
         original=Entry('Same',['emu'],kind='emulated',platform='PlayStation',game_id='SLUS-00001')
         port=Entry('Same',['port'],game_id='SLUS-00002',metadata={'original_platform':'PlayStation'})

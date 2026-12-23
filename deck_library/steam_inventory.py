@@ -29,6 +29,23 @@ def own_portrait(account,appid):
         if path.is_file():return str(path)
     return ''
 
+# Shortcuts to a player app that runs one game: shown in the library under the game's name and platform.
+# Sober (Flatpak org.vinegarhq.Sober) is the Linux way to play Roblox; the Windows client does not run under Proton.
+GAME_PLAYERS={'org.vinegarhq.sober':('Roblox','Roblox')}
+
+def player_game(command):
+    for part in command:
+        found=GAME_PLAYERS.get(str(part).strip('"').lower())
+        if found:return found
+    return None
+
+def name_player_games(entries):
+    """Imported shortcuts keep their Steam name in metadata; the library shows the game they open."""
+    for entry in entries:
+        game=player_game(entry.command) if entry.kind=='steam' else None
+        if game and entry.name==entry.metadata.get('steam_name',entry.name):entry.name,entry.platform=game
+    return entries
+
 def merge_steam(entries,home=None,account=None,ignored_shortcuts=()):
     from .gtaiv import discover
     from .game_fixes import discover as discover_fixes
@@ -62,7 +79,7 @@ def merge_steam(entries,home=None,account=None,ignored_shortcuts=()):
         platform='Minecraft' if instance else 'Windows' if launch.lower().endswith('.exe') else 'Steam'
         entry=Entry(item['name'],command,'steam',platform,launch if launch.startswith('/') else '',item['startdir'].strip('"') or str(pathlib.Path.home()),icon=item['icon'],metadata={'steam_appid':item['appid'],'steam_account':str(account),'steam_name':item['name'],'steam_original':item})
         result.append(entry)
-    return prune(result,account,{item['appid'] for item in items})
+    return name_player_games(prune(result,account,{item['appid'] for item in items}))
 
 def prune(entries,account,present):
     """Forget shortcuts that no longer exist in Steam: imported entries disappear, managed ones lose their Steam link."""

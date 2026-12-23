@@ -366,7 +366,8 @@ class DeckUITests(unittest.TestCase):
             self.w.resize(width,height);self.w.home_page();self.settle()
             shell=self.w.pages.get_visible_child();captions=[w.get_label() for w in walk(shell) if isinstance(w,Gtk.Button)]
             for removed in ('Solicitudes y reportes','Bandeja de entrada','Verificados','Ver biblioteca','Ayuda','Instalaciones y carpetas','Duplicados y conflictos','Ver actualizaciones'):self.assertNotIn(removed,captions)
-            self.assertTrue(self.w.nav_buttons['Solicitudes'].get_mapped())
+            self.w.shell_menu.clicked();self.settle();self.assertTrue(self.w.nav_buttons['Solicitudes'].get_mapped(),'Requests stay one tap away in the More menu.')
+            self.w.shell_menu.get_popover().popdown();self.settle()
             scroll=self.w.home_box.get_ancestor(Gtk.ScrolledWindow);adjustment=scroll.get_vadjustment()
             if height<700:self.assertGreater(adjustment.get_upper(),adjustment.get_page_size())
             adjustment.set_value(max(0,adjustment.get_upper()-adjustment.get_page_size()));self.settle()
@@ -708,11 +709,15 @@ class DeckUITests(unittest.TestCase):
 
     def test_primary_tabs_cycle_and_secondary_pages_are_reachable_from_menu(self):
         self.w.home_page();self.settle()
-        for page in ('library','catalog','updates','requests','tools','settings','home'):
+        self.assertEqual(self.w.primary_nav,('Inicio','Biblioteca','Ports','Sincronización','Ajustes'))
+        for page in ('library','catalog','sync','settings','home'):
             self.w.last_controller_action=('',0);self.w.controller_action('next_tab');self.settle()
             self.assertEqual(self.w.pages.get_visible_child_name(),page)
-        for name in ('Actualizaciones','Solicitudes','Herramientas'):
-            self.assertTrue(self.w.nav_buttons[name].get_mapped())
+        for name,page in (('Actualizaciones','updates'),('Solicitudes','requests'),('Herramientas','tools')):
+            self.w.shell_menu.clicked();self.settle();self.assertTrue(self.w.nav_buttons[name].get_mapped(),name+' must be in the More menu.')
+            self.w.nav_buttons[name].clicked();self.settle();self.assertEqual(self.w.pages.get_visible_child_name(),page)
+            popover=self.w.shell_menu.get_popover()
+            if popover.get_visible():popover.popdown();self.settle()
         self.assertTrue(self.w.account_button.get_mapped())
         self.w.nav_buttons['Herramientas'].clicked();self.settle()
         self.assertEqual(self.w.pages.get_visible_child_name(),'tools')
@@ -1724,7 +1729,7 @@ class DeckUITests(unittest.TestCase):
         self.w.pages.set_visible_child_name('settings');self.w.open_library()
         self.assertEqual(original_cards,list(self.w.covers.get_children()))
         self.w.controller_action('next_tab');self.assertEqual(self.w.pages.get_visible_child_name(),'catalog')
-        self.w.last_controller_action=('',0);self.w.controller_action('next_tab');self.assertEqual(self.w.pages.get_visible_child_name(),'updates')
+        self.w.last_controller_action=('',0);self.w.controller_action('next_tab');self.assertEqual(self.w.pages.get_visible_child_name(),'sync')
         self.w.controller_action('back');self.assertEqual(self.w.pages.get_visible_child_name(),'library')
         tile=self.w.covers.get_children()[0].get_child();button=next(c for c in tile.get_children() if isinstance(c,Gtk.Button))
         button.grab_focus();self.w.last_controller_action=('',0);self.w.controller_action('activate')
@@ -2515,7 +2520,7 @@ class DeckUITests(unittest.TestCase):
                     self.w.open_library();self.w.last_controller_action=('',0);self.w.controller_action('next_tab');self.settle()
                     self.assertEqual(self.w.pages.get_visible_child_name(),'catalog')
                     self.w.last_controller_action=('',0);self.w.controller_action('next_tab');self.settle()
-                    self.assertEqual(self.w.pages.get_visible_child_name(),'updates');self.assertTrue(self.w.updates_box.get_mapped());self.assertEqual(self.w.pages.get_transition_type(),Gtk.StackTransitionType.NONE)
+                    self.assertEqual(self.w.pages.get_visible_child_name(),'sync');self.assertTrue(self.w.sync_box.get_mapped());self.assertEqual(self.w.pages.get_transition_type(),Gtk.StackTransitionType.NONE)
                     self.w.last_controller_action=('',0);self.w.controller_action('back');self.settle();self.assertEqual(self.w.pages.get_visible_child_name(),'library');self.assertTrue(self.w.covers.get_mapped())
                 self.w.select_game(self.w.entries[0]);self.settle();self.w.open_game_section('files');self.settle();self.assertEqual(self.w.game_pages.get_transition_type(),Gtk.StackTransitionType.NONE)
                 self.w.last_controller_action=('',0);self.w.controller_action('back');self.settle();self.assertEqual(self.w.game_tab,'profiles')
@@ -2538,7 +2543,7 @@ class DeckUITests(unittest.TestCase):
             self.assertEqual(self.w.pages.get_visible_child_name(),'catalog')
             driver.sdl.read.return_value=set();driver.poll();self.w.last_controller_action=('',0)
             driver.sdl.read.return_value={'next_tab'};driver.poll();self.settle()
-            self.assertEqual(self.w.pages.get_visible_child_name(),'updates')
+            self.assertEqual(self.w.pages.get_visible_child_name(),'sync')
             driver.sdl.read.return_value=set();driver.poll();self.w.last_controller_action=('',0)
             driver.sdl.read.return_value={'back'};driver.poll();self.settle();self.assertEqual(self.w.pages.get_visible_child_name(),'library')
             # Steam's own menu or another app must keep its input.
@@ -2876,7 +2881,7 @@ class DeckUITests(unittest.TestCase):
         for width,height in ((1280,800),(840,640)):
             self.w.resize(width,height);self.w.settings_page();self.settle()
             rows=[c for c in self.w.control_targets(self.w.settings_box) if isinstance(c,SettingsRow)]
-            self.assertEqual(len(rows),4)
+            self.assertEqual(len(rows),7,'General: modern theme, updates, covers; Library: folders, Deckstop sync, import; Maintenance: setup.')
             self.assertTrue(all(row.description.get_text() for row in rows))
             self.assertFalse(self.w.control_targets(self.w.settings_box.page_header))
             for row in rows:

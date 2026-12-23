@@ -14,25 +14,60 @@ HANDLED_HERE='patchzyy/wiicompiled'  # updated by wiiupdate.py, so Quiver's repo
 INTERVAL=3600
 APP_INTERVAL=15*60
 JSON_LIMIT=2*1024*1024
-DOWNLOAD_LIMIT=64*1024*1024
+DOWNLOAD_LIMIT=256*1024*1024
+
+RATE_LIMIT_MESSAGE='GitHub limitó las consultas por hora. Reintentar en unos minutos o definir la variable GITHUB_TOKEN.'
 
 class RateLimited(OSError):
     """GitHub refused the request because the hourly quota is used up."""
 
+def _etag_path(url):
+    import hashlib
+    base=pathlib.Path(os.environ.get('XDG_CACHE_HOME') or pathlib.Path.home()/'.cache')/'deck-library'/'github'
+    return base/(hashlib.sha256(url.encode()).hexdigest()+'.json')
+
+def _cached_answer(url):
+    import base64
+    try:
+        value=json.loads(_etag_path(url).read_text(encoding='utf-8'))
+        return str(value['etag']),base64.b64decode(value['body'])
+    except (OSError,ValueError,KeyError,TypeError):
+        return None
+
+def _remember_answer(url,etag,data):
+    import base64
+    path=_etag_path(url)
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        temporary=path.with_suffix('.tmp');temporary.write_text(json.dumps({'etag':etag,'body':base64.b64encode(data).decode('ascii')}),encoding='utf-8');temporary.replace(path)
+    except (OSError,TypeError,ValueError):
+        pass  # caching is an optimisation; the answer is still returned
+
 def fetch(url,limit=JSON_LIMIT,timeout=10):
+    """HTTPS GET with a size cap. GitHub API answers are cached with their ETag and asked again conditionally:
+    with GITHUB_TOKEN an unchanged answer (304) does not use the hourly quota (anonymous 304 answers still count).
+    When the limit is used up, the last known answer is returned instead of failing, so installs and update
+    checks keep working with slightly older release data."""
     if not url.startswith('https://'):raise ValueError('Solo se admiten direcciones HTTPS.')
     headers={'User-Agent':'DeckLibrary/'+__version__,'Accept':'application/vnd.github+json'}
+    api=url.startswith('https://api.github.com/')
     token=os.environ.get('GITHUB_TOKEN','')
-    if token and url.startswith('https://api.github.com/'):headers['Authorization']='Bearer '+token
+    if token and api:headers['Authorization']='Bearer '+token
+    cached=_cached_answer(url) if api and limit<=JSON_LIMIT else None
+    if cached:headers['If-None-Match']=cached[0]
     try:
         with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=timeout) as response:
             if not response.url.startswith('https://'):raise ValueError('La redirección no usa HTTPS.')
             data=response.read(limit+1)
+            etag=response.headers.get('ETag')
     except urllib.error.HTTPError as error:
+        if error.code==304 and cached:return cached[1]
         if error.code==429 or (error.code==403 and error.headers.get('X-RateLimit-Remaining')=='0'):
-            raise RateLimited('GitHub limitó las consultas por hora. Reintentar en unos minutos o definir la variable GITHUB_TOKEN.') from None
+            if cached:return cached[1]
+            raise RateLimited(RATE_LIMIT_MESSAGE) from None
         raise
     if len(data)>limit:raise ValueError('La respuesta supera el límite de tamaño.')
+    if api and isinstance(etag,str) and etag and limit<=JSON_LIMIT:_remember_answer(url,etag,data)
     return data
 
 def fetch_json(url):return json.loads(fetch(url))
@@ -208,7 +243,7 @@ def install_update(info,store=None,progress=print,runner=subprocess.run):
         installer=next((temp/'src').glob('*/install.py'),None)
         if installer is None:raise ValueError('El paquete no contiene instalador.')
         from .runtime import clean_environment
-        result=runner([sys.executable,'-I',str(installer)],cwd=str(installer.parent),capture_output=True,text=True,timeout=120,env=clean_environment())
+        result=runner([sys.executable,'-I',str(installer)],cwd=str(installer.parent),capture_output=True,text=True,timeout=600,env=clean_environment())
         if result.returncode:raise RuntimeError('El instalador terminó con error:\n'+(result.stderr or result.stdout)[-1500:])
     return info['version']
 

@@ -1,5 +1,5 @@
 """How the library is grouped for display: entry types, filters and duplicate handling."""
-import re
+import os,re
 from .artwork import normalized
 
 TYPES=[('port','Ports'),('emulator','Emulador'),('minecraft','Instancias de Minecraft'),('steam','Accesos directos de Steam'),('custom','Personalizados')]
@@ -28,9 +28,14 @@ def duplicate_emulator_entries(entries):
         if entry_type(e)=='port':ports|={title_key(e.name),*([title_key(e.metadata['game_title'])] if e.metadata.get('game_title') else [])}
     return [e for e in entries if entry_type(e)=='emulator' and title_key(e.name) in ports]
 
+def gone(port):
+    """A port whose program is no longer on the disk cannot stand in for the emulator version."""
+    source=str(port.source or '')
+    return source.startswith('/') and not os.path.exists(source)
+
 def visible_entries(entries,prefer_ports=True,association_exclusions=()):
     """Entries to show; with `prefer_ports` the emulator version of a game that has a port is left out."""
     entries=[e for e in entries if not e.metadata.get('library_app')]
     from .originals import pairs
-    hidden={e.id for e,_ in pairs(entries,association_exclusions)} if prefer_ports else set()
+    hidden={e.id for e,found in pairs(entries,association_exclusions) if not all(gone(port) for port in found)} if prefer_ports else set()
     return [e for e in entries if e.id not in hidden],len(hidden)

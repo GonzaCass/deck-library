@@ -5,6 +5,7 @@ ROOT=pathlib.Path(__file__).resolve().parent.parent
 import sys;sys.path.insert(0,str(ROOT))
 from deck_library import __version__ as VERSION
 parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--window',type=pathlib.Path,help='Compiled window made by tools/pack_window.py. Required for a public release.')
 parser.add_argument('--ui-preview',action='store_true',help='Build a separate UI preview archive under dist.')
 args=parser.parse_args()
 archive_name=f'DeckLibrary-{VERSION}'+('-ui-preview' if args.ui_preview else '')
@@ -19,13 +20,12 @@ files.extend(sorted(p for p in (ROOT/'assets/tools').rglob('*') if p.is_file()))
 files.extend(sorted(p for p in (ROOT/'assets/fonts').glob('*') if p.suffix in ('.woff2','.txt')))
 files.extend(sorted((ROOT/'assets/screenshots').glob('*/*.png')))
 files.append(ROOT/'docs/SCREENSHOTS.md')
-files.append(ROOT/'tools/render_art.py')
 files.append(ROOT/'docs/CATALOG-DESIGN.md')
 files.append(ROOT/'docs/SAVAGEWIND.md')
 files.append(ROOT/'catalog/game-fixes.json')
 files.append(ROOT/'catalog/source-coverage.json')
 files.append(ROOT/'docs/COMPATIBILITY.md')
-files.extend([ROOT/'tools/import_art.py',ROOT/'assets/brand.png',ROOT/'docs/ARTWORK.md'])
+files.extend([ROOT/'docs/DECKSTOP.md',ROOT/'tools/pack_window.py',ROOT/'assets/brand.png',ROOT/'docs/ARTWORK.md'])
 files.extend(ROOT/'docs'/name for name in ('README.md','REFERENCE.md','REFERENCE.es.md'))
 files.append(ROOT/'tools/i18n_extract.py')
 files.extend([ROOT/'tools/audit_ports.py',ROOT/'docs/PORT-INSTALLATION-AUDIT.md',ROOT/'catalog/installation-audit.json'])
@@ -45,6 +45,11 @@ with tarfile.open(output,'w:gz') as archive:
             data=path.read_bytes().replace(b'\r\n',b'\n');info.size=len(data);archive.addfile(info,io.BytesIO(data))
         else:
             with path.open('rb') as source:archive.addfile(info,source)
+    if args.window:
+        info=archive.gettarinfo(str(args.window),arcname=archive_name+'/window.tar.xz');info.uid=info.gid=0;info.uname=info.gname='';info.mtime=0;info.mode=0o644
+        with args.window.open('rb') as source:archive.addfile(info,source)
+# 64 MB is the most that the updater in versions before 2.0 accepts.
+if output.stat().st_size>64*1024*1024:raise SystemExit('The package is larger than 64 MB; older versions would reject the update.')
 checksum=hashlib.sha256(output.read_bytes()).hexdigest()
 output.with_suffix(output.suffix+'.sha256').write_text(f'{checksum}  {output.name}\n')
 print(output)

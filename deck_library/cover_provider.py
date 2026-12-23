@@ -52,7 +52,7 @@ def sgdb_search(query,key):
         grids=json.loads(request(base+'grids/game/'+str(int(game['id']))+'?dimensions=600x900&types=static&limit=6',key)).get('data',[])
         for grid in grids[:6]:
             if grid.get('nsfw') or grid.get('humor'):continue
-            if grid.get('url'):rows.append({'title':game['name'],'url':grid['url'],'provider':'SteamGridDB','page':'https://www.steamgriddb.com/grid/'+str(grid['id']),'width':grid.get('width',600),'height':grid.get('height',900)})
+            if grid.get('url'):rows.append({'title':game['name'],'game_id':int(game['id']),'url':grid['url'],'provider':'SteamGridDB','page':'https://www.steamgriddb.com/grid/'+str(grid['id']),'width':grid.get('width',600),'height':grid.get('height',900)})
     return rows
 
 SYSTEMS={'Switch':'Nintendo - Nintendo Switch','Wii':'Nintendo - Wii','WiiCompiled':'Nintendo - Wii','GameCube':'Nintendo - GameCube','PlayStation':'Sony - PlayStation','PlayStation 2':'Sony - PlayStation 2','PlayStation 3':'Sony - PlayStation 3','PSP':'Sony - PlayStation Portable','Nintendo 3DS':'Nintendo - Nintendo 3DS','Nintendo DS':'Nintendo - Nintendo DS','Wii U':'Nintendo - Wii U','Nintendo 64':'Nintendo - Nintendo 64','Game Boy Advance':'Nintendo - Game Boy Advance','Game Boy Color':'Nintendo - Game Boy Color','Game Boy':'Nintendo - Game Boy','NES':'Nintendo - Nintendo Entertainment System','Super Nintendo':'Nintendo - Super Nintendo Entertainment System','SEGA':'Sega - Mega Drive - Genesis','Xbox 360':'Microsoft - Xbox 360','Xbox':'Microsoft - Xbox'}

@@ -55,7 +55,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Receiver:
-    def __init__(self, store, host=None, progress=lambda done, total: None, completed=lambda entry: None, persistent=False, game_action=None):
+    def __init__(self, store, host=None, progress=lambda done, total: None, completed=lambda entry: None, persistent=False, game_action=None, synced=lambda result: None):
         self.store = store
         self.address = host or local_ip()
         if not any(ipaddress.ip_address(self.address) in network for network in LAN_RANGES):
@@ -63,6 +63,7 @@ class Receiver:
         self.destination = transfer_destination(store)
         self.progress = progress
         self.completed = completed
+        self.synced = synced
         self.game_action = game_action
         self.persistent = persistent
         self.device = store.root / 'deckstop-link'
@@ -377,6 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('Faltan los metadatos del paquete de sincronización.')
                 meta=json.loads(base64.b64decode(raw_meta+'='*(-len(raw_meta)%4),altchars=b'-_',validate=True))
                 result=ecosystem.receive_sync_bundle(receiver.store,meta,int(self.headers.get('Content-Length','0')),self.rfile)
+                receiver.synced(result)
             elif receiver.persistent and method=='PUT' and self.path.startswith('/v1/folder/'):
                 from .received_folders import receive
                 result=receive(unquote(self.path.removeprefix('/v1/folder/')),int(self.headers.get('Content-Length','0')),self.rfile)

@@ -22,6 +22,7 @@ import {
   Library,
   PanelLeftClose,
   PanelLeftOpen,
+  MessageSquare,
   Play,
   RefreshCw,
   RotateCcw,
@@ -40,6 +41,8 @@ import {
 } from 'lucide-react';
 import {
   type AppState,
+  type CommunityOverview,
+  type ToolResult,
   type CatalogPort,
   type CoverCandidate,
   type EcosystemSummary,
@@ -58,6 +61,7 @@ import {
   checkUpdatesNow,
   coverSrc,
   fetchCatalog,
+  fetchCommunity,
   fetchEcosystem,
   fetchGameDetail,
   fetchHiddenGames,
@@ -69,10 +73,8 @@ import {
   getSystemStatus,
   installPort,
   launchGame,
-  openClassicGtk,
   openExternal,
   openGameFolder,
-  portCoverSrc,
   rescanLibrary,
   restoreGamePreset,
   saveSettings,
@@ -83,50 +85,27 @@ import {
   toggleFavorite,
 } from './api';
 import { sound } from './audio';
-import { ConsoleIcon, CoverConsoleBadge, platformAccent } from './ConsoleBadge';
+import { ConsoleIcon, platformAccent } from './ConsoleBadge';
 import {
   BiosSavesSection,
   EmuDeckSection,
   EmulatorsSection,
-  SyncSection,
   formatBytes,
 } from './EcosystemViews';
+import { SyncSection } from './SyncView';
 import { type DeckAction, useDeckControls } from './gamepad';
-import { STRINGS } from './i18n';
+import { focusFirst, moveFocus } from './focus';
+import { L, STRINGS, setLang } from './i18n';
+import { ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
+import { RequestsSection } from './RequestsView';
+import { type OpenTool, ToolDialog, ToolList } from './ToolViews';
+import { NativePortPanel, PortCard, PortPage, PortsSection, type PortTab } from './PortViews';
 
-type TabId =
-  | 'home'
-  | 'library'
-  | 'favorites'
-  | 'ports'
-  | 'emulators'
-  | 'emudeck'
-  | 'sync'
-  | 'bios'
-  | 'updates'
-  | 'tools'
-  | 'settings';
+type TabId = 'home' | 'library' | 'ports' | 'updates' | 'sync' | 'requests' | 'settings' | 'emulators' | 'emudeck' | 'bios' | 'tools';
 type LibraryKindFilter = 'all' | 'ports' | 'emulators' | 'favorites';
-const TABS: TabId[] = [
-  'home',
-  'library',
-  'favorites',
-  'ports',
-  'emulators',
-  'emudeck',
-  'sync',
-  'bios',
-  'updates',
-  'tools',
-  'settings',
-];
-
-function monogram(title: string): string {
-  const words = title.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return 'DL';
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[1][0]).toUpperCase();
-}
+/** The sections of the sidebar. The rest are advanced pages opened from Settings. */
+const TABS: TabId[] = ['home', 'library', 'ports', 'updates', 'sync', 'requests', 'settings'];
+const ADVANCED: TabId[] = ['emulators', 'emudeck', 'bios', 'tools'];
 
 const EMPTY_STATE: AppState = {
   version: '',
@@ -155,230 +134,21 @@ const EMPTY_STATE: AppState = {
   library: [],
 };
 
-const CoverGraphic = React.memo(function CoverGraphic({
-  game,
-  showPlayPill = false,
-  onQuickPlay,
-}: {
-  game: GameItem;
-  showPlayPill?: boolean;
-  onQuickPlay?: (game: GameItem) => void;
-}) {
-  const [failed, setFailed] = useState(false);
-  const [isPortrait, setIsPortrait] = useState(true);
-  const src = coverSrc(game);
-  const accent = platformAccent(game.platform, game.accent);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  return (
-    <div className="cover-frame" style={{ ['--card-accent' as string]: accent }}>
-      <CoverConsoleBadge platform={game.platform} />
-      {game.favorite && (
-        <span className="cover-fav-star" aria-label="Favorito">
-          <Star size={13} fill="currentColor" />
-        </span>
-      )}
-      {src && !failed ? (
-        <>
-          {!isPortrait && <img className="cover-img-bg" src={src} alt="" aria-hidden="true" loading="lazy" />}
-          <img
-            className={`cover-img ${isPortrait ? 'portrait' : ''}`}
-            src={src}
-            alt={game.name}
-            loading="lazy"
-            decoding="async"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (img.naturalWidth && img.naturalHeight) {
-                const ratio = img.naturalWidth / img.naturalHeight;
-                setIsPortrait(ratio >= 0.54 && ratio <= 0.82);
-              }
-            }}
-            onError={() => setFailed(true)}
-          />
-        </>
-      ) : (
-        <div className="cover-art-fallback">
-          <span className="cover-monogram">{monogram(game.name)}</span>
-        </div>
-      )}
-      {game.missing_label && (
-        <span className="cover-missing-badge" title={game.missing_reason || game.missing_label}>
-          <TriangleAlert size={11} /> {game.missing_label}
-        </span>
-      )}
-      {showPlayPill && (
-        <span
-          className="cover-play-pill"
-          role="button"
-          tabIndex={-1}
-          onClick={(e) => {
-            if (onQuickPlay) {
-              e.stopPropagation();
-              onQuickPlay(game);
-            }
-          }}
-        >
-          <Play size={12} fill="currentColor" /> Play
-        </span>
-      )}
-    </div>
-  );
-});
-
-const PortCoverThumb = React.memo(function PortCoverThumb({
-  title,
-  platform,
-  src,
-}: {
-  title: string;
-  platform: string;
-  src?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-  const [isPortrait, setIsPortrait] = useState(true);
-  const accent = platformAccent(platform);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  return (
-    <div className="port-cover-thumb" style={{ ['--card-accent' as string]: accent }}>
-      <CoverConsoleBadge platform={platform} />
-      {src && !failed ? (
-        <>
-          {!isPortrait && <img className="cover-img-bg" src={src} alt="" aria-hidden="true" loading="lazy" />}
-          <img
-            className={`cover-img ${isPortrait ? 'portrait' : ''}`}
-            src={src}
-            alt={title}
-            loading="lazy"
-            decoding="async"
-            onLoad={(e) => {
-              const img = e.currentTarget;
-              if (img.naturalWidth && img.naturalHeight) {
-                const ratio = img.naturalWidth / img.naturalHeight;
-                setIsPortrait(ratio >= 0.54 && ratio <= 0.84);
-              }
-            }}
-            onError={() => setFailed(true)}
-          />
-        </>
-      ) : (
-        <div className="cover-art-fallback">
-          <span className="cover-monogram" style={{ fontSize: '1.85rem' }}>{monogram(title)}</span>
-        </div>
-      )}
-    </div>
-  );
-});
-
-function ConsolePicker({
-  value,
-  options,
-  allLabel,
-  onChange,
-}: {
-  value: string;
-  options: Array<{ name: string; count?: number }>;
-  allLabel: string;
-  onChange: (next: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onDocClick);
-    return () => window.removeEventListener('mousedown', onDocClick);
-  }, [open]);
-
-  const isAll = value === 'All';
-
-  return (
-    <div className="console-picker" ref={ref}>
-      <button
-        type="button"
-        className={`console-picker-btn ${!isAll ? 'active' : ''}`}
-        style={{ ['--picker-accent' as string]: isAll ? '#22d3ee' : platformAccent(value) }}
-        onClick={() => {
-          sound.navTick();
-          setOpen((v) => !v);
-        }}
-        aria-expanded={open}
-      >
-        {!isAll && <ConsoleIcon platform={value} size={15} />}
-        <span>{isAll ? allLabel : value}</span>
-        <ChevronDown size={14} style={{ opacity: 0.72, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 160ms ease' }} />
-      </button>
-
-      {open && (
-        <div className="console-picker-menu" role="listbox">
-          <button
-            type="button"
-            className={`console-picker-item ${isAll ? 'selected' : ''}`}
-            onClick={() => {
-              sound.togglePop(true);
-              onChange('All');
-              setOpen(false);
-            }}
-          >
-            <span className="console-picker-item-left">
-              <Gamepad2 size={15} />
-              <span>{allLabel}</span>
-            </span>
-          </button>
-          {options.map((opt) => (
-            <button
-              key={opt.name}
-              type="button"
-              className={`console-picker-item ${value === opt.name ? 'selected' : ''}`}
-              style={{ ['--picker-accent' as string]: platformAccent(opt.name) }}
-              onClick={() => {
-                sound.togglePop(true);
-                onChange(opt.name);
-                setOpen(false);
-              }}
-            >
-              <span className="console-picker-item-left">
-                <span className="console-picker-icon" style={{ color: platformAccent(opt.name) }}>
-                  <ConsoleIcon platform={opt.name} size={15} />
-                </span>
-                <span>{opt.name}</span>
-              </span>
-              {typeof opt.count === 'number' && <span className="console-picker-count">{opt.count}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function App() {
   const [state, setState] = useState<AppState>(EMPTY_STATE);
   const [loading, setLoading] = useState(true);
   const [bridgeOffline, setBridgeOffline] = useState(false);
   const [sys, setSys] = useState<SystemStatus>({ battery_percent: null, charging: false, steam_deck: true, os: 'linux' });
-  const [tab, setTab] = useState<TabId>('library');
+  const [tab, setTab] = useState<TabId>('home');
   const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-  const [focusedIndex, setFocusedIndex] = useState(-1);
   const [platformFilter, setPlatformFilter] = useState<string>('All');
   const [kindFilter, setKindFilter] = useState<LibraryKindFilter>('all');
-  const [portFilter, setPortFilter] = useState<string>('Switch 2');
+  const [portFilter, setPortFilter] = useState<string>('All');
+  const [portTab, setPortTab] = useState<PortTab>('new');
+  const [portVersion, setPortVersion] = useState(0);
+  const [newPorts, setNewPorts] = useState<CatalogPort[]>([]);
+  const [foundPorts, setFoundPorts] = useState<CatalogPort[]>([]);
   const [search, setSearch] = useState('');
-  const [catalog, setCatalog] = useState<CatalogPort[]>([]);
-  const [catalogTotal, setCatalogTotal] = useState(0);
-  const [catalogPlatforms, setCatalogPlatforms] = useState<string[]>([]);
   const [jobs, setJobs] = useState<Record<string, PortJob>>({});
   const [scanning, setScanning] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -399,16 +169,21 @@ export default function App() {
     new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
   );
   const [toast, setToast] = useState<string>('');
+  const [requests, setRequests] = useState<CommunityOverview | null>(null);
+  const [requestStart, setRequestStart] = useState<{ game: GameItem | null; view?: 'new' | 'report'; key: number }>({ game: null, key: 0 });
+  const [openTool, setOpenTool] = useState<OpenTool | null>(null);
+  const [toolVersion, setToolVersion] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
 
   const prefs = state.preferences;
   const t = STRINGS[prefs.language || 'es'];
+  setLang(prefs.language || 'es');
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(''), 2800);
+    toastTimer.current = window.setTimeout(() => setToast(''), Math.min(8000, 2400 + msg.length * 40));
   }, []);
 
   useEffect(() => {
@@ -449,6 +224,44 @@ export default function App() {
     void loadLiveState();
   }, [loadLiveState]);
 
+  // Open on the section chosen in Settings, once.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || loading || bridgeOffline) return;
+    opened.current = true;
+    if (prefs.start_page && prefs.start_page !== 'home') setTab(prefs.start_page);
+  }, [bridgeOffline, loading, prefs.start_page]);
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${Math.round(16 * Math.min(1.3, Math.max(1, Number(prefs.ui_scale) || 1)))}px`;
+  }, [prefs.ui_scale]);
+
+  // Updates chosen as automatic start on their own a moment after opening.
+  useEffect(() => {
+    const id = window.setTimeout(async () => {
+      const res = await fetchJobs();
+      if (res?.jobs.length) setJobs((prev) => ({ ...Object.fromEntries(res.jobs.map((j) => [j.repository.toLowerCase(), j])), ...prev }));
+    }, 8000);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const loadRequests = useCallback(async () => {
+    const next = await fetchCommunity();
+    if (next) setRequests(next);
+  }, []);
+  const waiting = requests ? requests.unread + requests.pending : 0;
+  const known = useRef<number | null>(null);
+  useEffect(() => {
+    void loadRequests();
+    const id = window.setInterval(() => void loadRequests(), 120000);
+    return () => window.clearInterval(id);
+  }, [loadRequests]);
+  useEffect(() => {
+    if (!requests) return;
+    if (waiting > (known.current ?? 0)) showToast(requests.account.admin && requests.pending ? L('Hay solicitudes para responder', 'There are requests to answer') : L('Hay una respuesta en Solicitudes', 'There is an answer in Requests'));
+    known.current = waiting;
+  }, [requests, showToast, waiting]);
+
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -474,20 +287,20 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    void (async () => {
-      const res = await fetchCatalog(portFilter, tab === 'ports' ? search : '');
-      if (active && res) {
-        setCatalog(res.items);
-        setCatalogTotal(res.total);
-        if (res.platforms?.length) {
-          setCatalogPlatforms(res.platforms);
-        }
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [portFilter, search, tab]);
+    void fetchCatalog({ sort: 'new', limit: 6 }).then((res) => { if (active && res) setNewPorts(res.items); });
+    return () => { active = false; };
+  }, [portVersion]);
+
+  // Searching from Home or My games also offers ports that are not installed yet.
+  useEffect(() => {
+    const q = search.trim();
+    if (tab !== 'library' || q.length < 2) { setFoundPorts([]); return; }
+    let active = true;
+    const wait = window.setTimeout(() => {
+      void fetchCatalog({ q, limit: 12 }).then((res) => { if (active && res) setFoundPorts(res.items.filter((p) => !p.installed).slice(0, 6)); });
+    }, 200);
+    return () => { active = false; window.clearTimeout(wait); };
+  }, [search, tab, portVersion]);
 
   const filteredLibrary = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -496,7 +309,7 @@ export default function App() {
       if (kindFilter === 'emulators' && g.kind !== 'emulated') return false;
       if (kindFilter === 'favorites' && !g.favorite) return false;
       if (platformFilter !== 'All' && g.platform !== platformFilter) return false;
-      if (q && !g.name.toLowerCase().includes(q) && !g.platform.toLowerCase().includes(q)) return false;
+      if (q && !g.name.toLowerCase().includes(q) && !(g.game_title || '').toLowerCase().includes(q) && !g.platform.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [state.library, kindFilter, platformFilter, search]);
@@ -533,20 +346,12 @@ export default function App() {
     return picked.slice(0, 10);
   }, [state.library, state.recent_ids]);
 
-  const activeList = tab === 'home' ? homeGames : filteredLibrary;
-
-  useEffect(() => {
-    if (focusedIndex >= activeList.length) {
-      setFocusedIndex(activeList.length ? activeList.length - 1 : -1);
-    }
-  }, [activeList.length, focusedIndex]);
-
   const selectedGame = useMemo(
     () => state.library.find((g) => g.id === selectedGameId) || null,
     [state.library, selectedGameId]
   );
 
-  const heroGame = selectedGame || (focusedIndex >= 0 ? activeList[focusedIndex] : homeGames[0]) || state.library[0];
+  const heroGame = selectedGame || homeGames[0];
   const ambientCover = selectedGame ? coverSrc(selectedGame) : tab === 'home' && heroGame ? coverSrc(heroGame) : undefined;
   const ambientColor = selectedGame
     ? platformAccent(selectedGame.platform, selectedGame.accent)
@@ -557,7 +362,6 @@ export default function App() {
   const switchTab = useCallback((next: TabId) => {
     sound.tabWhoosh();
     setSelectedGameId(null);
-    setFocusedIndex(-1);
     setTab(next);
   }, []);
 
@@ -578,33 +382,34 @@ export default function App() {
       if (!res) return;
       const map: Record<string, PortJob> = {};
       let finishedAny = false;
+      let waiting: PortJob | null = null as PortJob | null;
       res.jobs.forEach((j) => {
         const key = j.repository.toLowerCase();
         map[key] = j;
         if (jobs[key]?.status === 'running' && j.status !== 'running') {
           finishedAny = true;
           showToast(`${j.name}: ${j.message}`);
+          if (j.status === 'needs_files') waiting = j;
         }
       });
       setJobs(map);
       if (finishedAny) {
-        const [live, catRes] = await Promise.all([
-          fetchState(),
-          fetchCatalog(portFilter, tab === 'ports' ? search : ''),
-        ]);
+        const live = await fetchState();
         if (live) setState(live);
-        if (catRes) {
-          setCatalog(catRes.items);
-          setCatalogTotal(catRes.total);
-        }
+        setPortVersion((v) => v + 1);
+        setToolVersion((v) => v + 1);
         if (selectedPort) {
           const freshPort = await fetchPortDetail(selectedPort.repository);
           if (freshPort) setSelectedPort(freshPort);
+        } else if (waiting) {
+          // Installed, but the player still has to choose the game: take them to that step.
+          const port = await fetchPortDetail(waiting.repository);
+          if (port) setSelectedPort(port);
         }
       }
     }, 1200);
     return () => window.clearInterval(id);
-  }, [jobs, portFilter, search, selectedPort, showToast, tab]);
+  }, [jobs, selectedPort, showToast]);
 
   const handleOpenPortDetail = useCallback(async (port: CatalogPort) => {
     sound.confirmChime();
@@ -638,8 +443,8 @@ export default function App() {
           setState((prev) => ({ ...prev, library: res.library }));
           showToast(
             res.updated > 0
-              ? `${res.updated} portadas descargadas automáticamente.`
-              : 'Todas las portadas posibles ya están actualizadas.'
+              ? L(`${res.updated} carátulas descargadas.`, `${res.updated} covers downloaded.`)
+              : L('No hay carátulas nuevas para descargar.', 'There are no new covers to download.')
           );
         }
       } finally {
@@ -684,11 +489,13 @@ export default function App() {
         showToast(res.state === 'idle' ? t.inSteam : t.toastSteam);
       } else {
         sound.errorBuzz();
-        showToast(res?.error || 'No se pudo encolar en Steam');
+        showToast(res?.error || L('No se pudo agregar a Steam', 'Could not add to Steam'));
       }
     },
     [showToast, t.inSteam, t.toastSteam]
   );
+
+  const setSync = useCallback((next: AppState['sync']) => setState((prev) => ({ ...prev, sync: next })), []);
 
   const handleRescan = useCallback(async () => {
     sound.confirmChime();
@@ -697,24 +504,43 @@ export default function App() {
       const res = await rescanLibrary();
       if (res) {
         setState((prev) => ({ ...prev, library: res.library }));
-        showToast(res.added > 0 ? `+${res.added} juegos detectados (${res.total} total)` : `Biblioteca actualizada (${res.total} juegos)`);
+        showToast(res.added > 0 ? L(`${res.added} juegos nuevos (${res.total} en total)`, `${res.added} new games (${res.total} in total)`) : L('No se encontraron juegos nuevos', 'No new games found'));
       }
     } finally {
       setScanning(false);
     }
   }, [showToast]);
 
+  const addJob = useCallback((job: PortJob) => setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: job })), []);
+
   const handleInstallPort = useCallback(
-    async (repository: string, displayName: string) => {
+    async (repository: string, displayName: string, game = '') => {
       sound.confirmChime();
-      const job = await installPort(repository);
-      if (job) {
-        setJobs((prev) => ({ ...prev, [repository.toLowerCase()]: job }));
-        showToast(`${displayName}: ${job.message}`);
+      const res = await installPort(repository, game);
+      if (res.ok && res.data) {
+        addJob(res.data);
+        showToast(`${displayName}: ${res.data.message}`);
+      } else {
+        sound.errorBuzz();
+        showToast(res.error || L('No se pudo empezar la instalación.', 'The installation could not start.'));
       }
     },
-    [showToast]
+    [addJob, showToast]
   );
+
+  const openPortByRepo = useCallback(async (repository: string) => {
+    const port = await fetchPortDetail(repository);
+    if (port) setSelectedPort(port);
+  }, []);
+
+  const playById = useCallback(async (gameId: string) => {
+    const game = state.library.find((g) => g.id === gameId);
+    if (!game) return;
+    setSelectedPort(null);
+    sound.launchFanfare();
+    showToast(`${t.toastLaunched} ${game.name}…`);
+    await launchGame(gameId);
+  }, [showToast, state.library, t.toastLaunched]);
 
   const handleFavorite = useCallback(
     async (game: GameItem) => {
@@ -779,12 +605,12 @@ export default function App() {
       try {
         const res = await applyGamePreset(game.id, preset.id);
         if (res.ok && res.data?.applied) {
-          showToast(`Perfil aplicado: ${res.data.preset_name} (${res.data.changes} ajustes)`);
+          showToast(`${t.toastProfile} ${res.data.preset_name}`);
           const fresh = await fetchGameDetail(game.id);
           if (fresh) setDetail(fresh);
         } else {
           sound.errorBuzz();
-          showToast(res.error || 'No se pudo aplicar este perfil.');
+          showToast(res.error || L('No se pudo aplicar este perfil.', 'This profile could not be applied.'));
         }
       } finally {
         setApplyingPresetId(null);
@@ -798,12 +624,12 @@ export default function App() {
       sound.backSwoop();
       const res = await restoreGamePreset(game.id);
       if (res.ok && res.data?.restored) {
-        showToast('Ajustes originales restaurados.');
+        showToast(L('Ajustes anteriores restaurados.', 'Previous settings restored.'));
         const fresh = await fetchGameDetail(game.id);
         if (fresh) setDetail(fresh);
       } else {
         sound.errorBuzz();
-        showToast(res.error || 'No se pudieron restaurar los ajustes.');
+        showToast(res.error || L('No se pudieron restaurar los ajustes.', 'The settings could not be restored.'));
       }
     },
     [showToast]
@@ -819,9 +645,9 @@ export default function App() {
         const res = await searchGameCovers(game.id);
         if (res.ok && res.data) {
           setCoverCandidates(res.data.items);
-          if (!res.data.items.length) showToast('No se encontraron carátulas en línea.');
+          if (!res.data.items.length) showToast(L('No se encontraron carátulas.', 'No covers were found.'));
         } else {
-          showToast(res.error || 'Error buscando carátulas.');
+          showToast(res.error || L('No se pudieron buscar carátulas.', 'Covers could not be searched.'));
         }
       } finally {
         setCoverSearching(false);
@@ -840,10 +666,10 @@ export default function App() {
           library: prev.library.map((g) => (g.id === game.id ? { ...g, cover_path: res.data!.cover_path } : g)),
         }));
         setCoverPickerOpen(false);
-        showToast('Carátula actualizada.');
+        showToast(L('Carátula actualizada.', 'Cover updated.'));
       } else {
         sound.errorBuzz();
-        showToast(res.error || 'No se pudo descargar esa carátula.');
+        showToast(res.error || L('No se pudo descargar esa carátula.', 'That cover could not be downloaded.'));
       }
     },
     [showToast]
@@ -854,10 +680,10 @@ export default function App() {
       sound.confirmChime();
       const res = await openGameFolder(game.id);
       if (res.ok) {
-        showToast('Carpeta abierta.');
+        showToast(L('Carpeta abierta.', 'Folder opened.'));
       } else {
         sound.errorBuzz();
-        showToast(res.error || 'No se encontró la carpeta del juego.');
+        showToast(res.error || L('No se encontró la carpeta del juego.', 'The game folder was not found.'));
       }
     },
     [showToast]
@@ -870,22 +696,37 @@ export default function App() {
       if (res) {
         setState((prev) => ({ ...prev, library: res.library }));
         setSelectedGameId(null);
-        showToast('Juego ocultado de la biblioteca (podés restaurarlo en Herramientas).');
+        showToast(L('Juego oculto. Se recupera desde Ajustes, Herramientas.', 'Game hidden. It can be shown again from Settings, Tools.'));
       }
     },
     [showToast]
   );
 
-  const favoriteGames = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return state.library.filter((g) => g.favorite && (!q || g.name.toLowerCase().includes(q) || g.platform.toLowerCase().includes(q)));
-  }, [state.library, search]);
+  const openToolFor = useCallback((tool: OpenTool) => { sound.confirmChime(); setOpenTool(tool); }, []);
+  const handleToolResult = useCallback(async (result: ToolResult) => {
+    if (result.message) showToast(result.message);
+    const live = await fetchState();
+    if (live) setState(live);
+    setPortVersion((v) => v + 1);
+    setToolVersion((v) => v + 1);
+    if (result.gone) { setSelectedGameId(null); setSelectedPort(null); }
+    if (result.open_game) { setSelectedPort(null); setTab('library'); setSelectedGameId(result.open_game); }
+    if (result.open_port) {
+      const port = await fetchPortDetail(result.open_port);
+      if (port) setSelectedPort(port);
+    }
+  }, [showToast]);
+  const askFor = useCallback((view: 'new' | 'report', game: GameItem | null) => {
+    setRequestStart((prev) => ({ game, view, key: prev.key + 1 }));
+    setSelectedPort(null);
+    switchTab('requests');
+  }, [switchTab]);
 
-  const sidebarVisible = prefs.sidebar_visible !== false && prefs.nav_layout !== 'topbar';
+  const sidebarVisible = prefs.sidebar_visible !== false;
 
   const toggleSidebar = useCallback(() => {
     const next = !sidebarVisible;
-    void updatePref({ sidebar_visible: next, nav_layout: next ? 'sidebar' : 'topbar' });
+    void updatePref({ sidebar_visible: next });
   }, [sidebarVisible, updatePref]);
 
   const handleDeckAction = useCallback(
@@ -895,7 +736,7 @@ export default function App() {
         return;
       }
       if (action === 'tabPrev' || action === 'tabNext') {
-        const idx = TABS.indexOf(tab);
+        const idx = TABS.indexOf(ADVANCED.includes(tab) ? 'settings' : tab);
         const next = TABS[(idx + (action === 'tabNext' ? 1 : TABS.length - 1)) % TABS.length];
         setSelectedPort(null);
         setSelectedUpdate(null);
@@ -904,42 +745,46 @@ export default function App() {
       }
       if (action === 'search') {
         sound.confirmChime();
-        searchRef.current?.focus();
+        setSelectedGameId(null);
+        window.setTimeout(() => searchRef.current?.focus(), 0);
         return;
       }
-      if (selectedGame) {
-        if (action === 'back') {
+      if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        if (moveFocus(action)) sound.navTick();
+        return;
+      }
+      const focused = document.activeElement as HTMLElement | null;
+      if (action === 'confirm') {
+        if (focused && focused !== document.body) {
+          if (focused.tagName === 'INPUT' && (focused as HTMLInputElement).type === 'text') focused.focus();
+          else focused.click();
+        } else focusFirst();
+        return;
+      }
+      if (action === 'back') {
+        const dialogs = document.querySelectorAll('[role="dialog"]');
+        if (dialogs.length) {
+          sound.backSwoop();
+          dialogs[dialogs.length - 1].querySelector<HTMLElement>('[data-close]')?.click();
+        } else if (selectedGame) {
           sound.backSwoop();
           setSelectedGameId(null);
-        } else if (action === 'confirm') {
-          void handlePlay(selectedGame);
-        } else if (action === 'options') {
-          const order: GameItem['profile'][] = ['balanced', 'performance', 'quality'];
-          const next = order[(order.indexOf(selectedGame.profile) + 1) % order.length];
-          void handleProfile(selectedGame, next);
-        }
+        } else if (ADVANCED.includes(tab)) switchTab('settings');
+        else if (tab !== 'home') switchTab('home');
         return;
       }
-      if (tab === 'library' || tab === 'home' || tab === 'favorites') {
-        const list = tab === 'favorites' ? favoriteGames : activeList;
-        if (action === 'right' && list.length) {
-          sound.navTick();
-          setFocusedIndex((i) => (i < 0 ? 0 : (i + 1) % list.length));
-        } else if (action === 'left' && list.length) {
-          sound.navTick();
-          setFocusedIndex((i) => (i <= 0 ? list.length - 1 : i - 1));
-        } else if (action === 'confirm' && focusedIndex >= 0 && list[focusedIndex]) {
-          sound.confirmChime();
-          setSelectedGameId(list[focusedIndex].id);
-        } else if (action === 'options' && focusedIndex >= 0 && list[focusedIndex]) {
-          void handleFavorite(list[focusedIndex]);
-        }
+      if (action === 'options') {
+        const game = selectedGame || state.library.find((g) => g.id === focused?.dataset.game);
+        if (game) void handleFavorite(game);
       }
     },
-    [activeList, favoriteGames, focusedIndex, handleFavorite, handlePlay, handleProfile, selectedGame, switchTab, tab, toggleSidebar]
+    [handleFavorite, selectedGame, state.library, switchTab, tab, toggleSidebar]
   );
 
   useDeckControls(handleDeckAction);
+  useEffect(() => {
+    if (selectedGameId) focusFirst(document.querySelector('.detail-page'));
+  }, [selectedGameId]);
 
   const libraryPlatformOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -949,14 +794,6 @@ export default function App() {
       .map(([name, count]) => ({ name, count }));
   }, [state.library]);
 
-  const portPlatformOptions = useMemo(() => {
-    const priority = ['Switch 2', 'Xbox Series', 'Switch', 'PlayStation 2', 'PlayStation', 'Nintendo 64', 'Wii U', 'Xbox 360', 'Game Boy Advance', 'Super Nintendo', 'Arcade'];
-    const all = Array.from(new Set([...priority, ...catalogPlatforms])).filter((p) => p && p !== 'All');
-    return all.map((name) => ({ name }));
-  }, [catalogPlatforms]);
-
-  const inSteamCount = useMemo(() => state.library.filter((g) => g.in_steam).length, [state.library]);
-  const platformCount = useMemo(() => new Set(state.library.map((g) => g.platform)).size, [state.library]);
   const missingCoversCount = useMemo(() => state.library.filter((g) => !g.cover_path && !g.cover_url).length, [state.library]);
   const updateItems: UpdateItem[] = state.updates_items || [];
   const primaryVolume = (ecosystem?.storage || state.storage || [])[0];
@@ -965,52 +802,55 @@ export default function App() {
   const sectionTitleMap: Record<TabId, string> = {
     home: t.navHome,
     library: t.navLibrary,
-    favorites: 'Favoritos',
     ports: t.navPorts,
-    emulators: 'Emuladores',
-    emudeck: 'EmuDeck / ES-DE',
-    sync: t.navSync,
-    bios: 'BIOS y Partidas',
     updates: t.navUpdates,
-    tools: t.navTools,
+    sync: t.navSync,
+    requests: L('Solicitudes', 'Requests'),
     settings: t.navSettings,
+    emulators: L('Emuladores', 'Emulators'),
+    emudeck: 'EmuDeck / ES-DE',
+    bios: L('BIOS y partidas', 'BIOS and saves'),
+    tools: t.navTools,
   };
-
-  const sidebarGroups: Array<{
-    group: string;
-    items: Array<{ id: TabId; label: string; icon: React.ReactNode; badge?: number; accentBadge?: boolean }>;
-  }> = [
-    {
-      group: 'Biblioteca',
-      items: [
-        { id: 'home', label: t.navHome, icon: <Home size={16} /> },
-        { id: 'library', label: t.navLibrary, icon: <Library size={16} />, badge: state.library.length || undefined },
-        { id: 'favorites', label: 'Favoritos', icon: <Star size={16} />, badge: favoriteGames.length || undefined },
-        { id: 'ports', label: t.navPorts, icon: <Compass size={16} />, badge: state.catalog_count || undefined },
-        { id: 'emulators', label: 'Emuladores', icon: <Cpu size={16} /> },
-      ],
-    },
-    {
-      group: 'Ecosistema',
-      items: [
-        { id: 'emudeck', label: 'EmuDeck / ES-DE', icon: <Layers size={16} /> },
-        { id: 'sync', label: t.navSync, icon: <ArrowLeftRight size={16} /> },
-        { id: 'bios', label: 'BIOS y Partidas', icon: <Save size={16} /> },
-      ],
-    },
-    {
-      group: 'Sistema',
-      items: [
-        { id: 'updates', label: t.navUpdates, icon: <Download size={16} />, badge: updateItems.length || undefined, accentBadge: true },
-        { id: 'tools', label: t.navTools, icon: <Wrench size={16} /> },
-        { id: 'settings', label: t.navSettings, icon: <Settings size={16} /> },
-      ],
-    },
+  const activeSection: TabId = ADVANCED.includes(tab) ? 'settings' : tab;
+  const sectionIcons: Partial<Record<TabId, React.ReactNode>> = {
+    home: <Home size={18} />,
+    library: <Library size={18} />,
+    ports: <Compass size={18} />,
+    updates: <Download size={18} />,
+    sync: <ArrowLeftRight size={18} />,
+    requests: <MessageSquare size={18} />,
+    settings: <Settings size={18} />,
+  };
+  const advancedPages: Array<{ id: TabId; icon: React.ReactNode; text: string }> = [
+    { id: 'emulators', icon: <Cpu size={20} />, text: L('Cuáles están instalados y con qué se abre cada consola.', 'Which ones are installed and what opens each console.') },
+    { id: 'emudeck', icon: <Layers size={20} />, text: L('Carpetas detectadas y espacio libre.', 'Detected folders and free space.') },
+    { id: 'bios', icon: <Save size={20} />, text: L('Importar BIOS propias y abrir las carpetas de partidas.', 'Import your own BIOS files and open the save folders.') },
+    { id: 'tools', icon: <Wrench size={20} />, text: L('Agregar juegos, extraer archivos, Steam, carpetas y ayuda.', 'Add games, extract files, Steam, folders and help.') },
   ];
+  const glyph = (key: 'a' | 'b' | 'x' | 'y') => {
+    const shapes = { xbox: { a: 'A', b: 'B', x: 'X', y: 'Y' }, playstation: { a: '✕', b: '○', x: '□', y: '△' }, nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X' } };
+    return <span className={`btn-glyph ${key} ${prefs.buttons ?? 'xbox'}`}>{(shapes[prefs.buttons ?? 'xbox'] ?? shapes.xbox)[key]}</span>;
+  };
+  const openGame = (id: string) => {
+    sound.confirmChime();
+    setSelectedGameId(id);
+  };
+  const gameCard = (game: GameItem) => (
+    <button key={game.id} type="button" className="game-card" data-game={game.id} onClick={() => openGame(game.id)}>
+      <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
+      <div className="card-meta">
+        <strong>{game.name}</strong>
+        <span>{game.game_title || (game.kind === 'port' ? t.nativePort : game.platform)}</span>
+      </div>
+    </button>
+  );
+  const portCard = (port: CatalogPort) => <PortCard key={port.repository} port={port} job={jobs[port.repository.toLowerCase()]} onOpen={(p) => void handleOpenPortDetail(p)} />;
 
   return (
     <div
-      className={`deck-shell ${sidebarVisible ? '' : 'sidebar-hidden'}`}
+      key={prefs.language}
+      className={`deck-shell ${sidebarVisible ? '' : 'sidebar-rail'}`}
       data-theme={prefs.theme}
       data-animations={prefs.animations ? 'true' : 'false'}
       style={{ ['--ambient' as string]: ambientColor }}
@@ -1023,9 +863,8 @@ export default function App() {
         />
       )}
 
-      {/* LEFT SIDEBAR NAVIGATION (collapsible) */}
-      {sidebarVisible && (
-        <aside className="deck-sidebar" aria-label="Secciones de Deck Library">
+      {/* LEFT NAVIGATION: with names, or folded to its icons */}
+        <aside className="deck-sidebar" aria-label={L('Secciones de Deck Library', 'Deck Library sections')}>
           <div className="sidebar-brand">
             <div className="brand-icon">
               <img src="./app-icon.png" alt="Deck Library" />
@@ -1037,40 +876,32 @@ export default function App() {
             <button
               type="button"
               className="sidebar-collapse-btn"
-              title="Ocultar barra lateral (SELECT / F2)"
-              aria-label="Ocultar barra lateral"
+              title={sidebarVisible ? L('Plegar el menú (SELECT)', 'Fold the menu (SELECT)') : L('Desplegar el menú (SELECT)', 'Unfold the menu (SELECT)')}
+              aria-label={sidebarVisible ? L('Plegar el menú', 'Fold the menu') : L('Desplegar el menú', 'Unfold the menu')}
+              aria-expanded={sidebarVisible}
               onClick={toggleSidebar}
             >
-              <PanelLeftClose size={16} />
+              {sidebarVisible ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
             </button>
           </div>
 
           <nav className="sidebar-nav">
-            {sidebarGroups.map((grp) => (
-              <div key={grp.group} className="sidebar-group">
-                <div className="sidebar-group-label">{grp.group}</div>
-                {grp.items.map((item) => {
-                  const isActive = !selectedGame && tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`sidebar-item ${isActive ? 'active' : ''}`}
-                      onClick={() => switchTab(item.id)}
-                    >
-                      <span className="sidebar-item-left">
-                        {item.icon}
-                        <span>{item.label}</span>
-                      </span>
-                      {typeof item.badge === 'number' && item.badge > 0 && (
-                        <span className={item.accentBadge ? 'nav-badge' : 'sidebar-count'}>
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            {TABS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`sidebar-item ${activeSection === id ? 'active' : ''}`}
+                aria-current={activeSection === id ? 'page' : undefined}
+                title={sidebarVisible ? undefined : sectionTitleMap[id]}
+                onClick={() => switchTab(id)}
+              >
+                <span className="sidebar-item-left">
+                  {sectionIcons[id]}
+                  <span>{sectionTitleMap[id]}</span>
+                </span>
+                {id === 'updates' && updateItems.length > 0 && <span className="nav-badge">{updateItems.length}</span>}
+                {id === 'requests' && waiting > 0 && <span className="nav-badge">{waiting}</span>}
+              </button>
             ))}
           </nav>
 
@@ -1080,10 +911,10 @@ export default function App() {
                 type="button"
                 className={`sidebar-storage ${primaryVolume.low_space ? 'warn' : ''}`}
                 onClick={() => switchTab('emudeck')}
-                title={`${primaryVolume.label}: ${formatBytes(primaryVolume.free_bytes)} libres`}
+                title={`${primaryVolume.label}: ${formatBytes(primaryVolume.free_bytes)} ${L('libres', 'free')}`}
               >
                 <div className="sidebar-storage-head">
-                  <span><HardDrive size={12} /> NVMe</span>
+                  <span><HardDrive size={12} /> {L('Espacio libre', 'Free space')}</span>
                   <strong>{formatBytes(primaryVolume.free_bytes)}</strong>
                 </div>
                 <div className="sidebar-storage-bar">
@@ -1091,86 +922,24 @@ export default function App() {
                 </div>
                 {secondaryVolume && (
                   <div className="sidebar-storage-sub">
-                    <span>SD</span>
-                    <span>{formatBytes(secondaryVolume.free_bytes)} libres</span>
+                    <span>microSD</span>
+                    <span>{formatBytes(secondaryVolume.free_bytes)}</span>
                   </div>
                 )}
               </button>
             )}
           </div>
         </aside>
-      )}
 
       {/* RIGHT CONTENT COLUMN */}
       <div className="deck-content-col">
         {/* TOP BAR */}
         {!selectedGame ? (
           <header className="top-bar">
-            {sidebarVisible ? (
-              <div className="top-section-heading">
-                <button
-                  type="button"
-                  className="sidebar-collapse-btn"
-                  title="Ocultar barra lateral (SELECT / F2)"
-                  aria-label="Ocultar barra lateral"
-                  onClick={toggleSidebar}
-                >
-                  <PanelLeftClose size={16} />
-                </button>
-                <span className="top-section-title">{sectionTitleMap[tab]}</span>
-                {ecosystem?.emudeck?.installed && (
-                  <span className="top-eco-chip" onClick={() => switchTab('emudeck')}>
-                    EmuDeck{ecosystem.esde?.installed ? ' + ES-DE' : ''}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="topbar-compact-left">
-                <button
-                  type="button"
-                  className="sidebar-collapse-btn"
-                  title="Mostrar barra lateral (SELECT / F2)"
-                  aria-label="Mostrar barra lateral"
-                  onClick={toggleSidebar}
-                >
-                  <PanelLeftOpen size={16} />
-                </button>
-                <div className="brand-icon" style={{ width: 30, height: 30 }}>
-                  <img src="./app-icon.png" alt="Deck Library" />
-                </div>
-                <nav className="nav-pill-bar compact-scroll" aria-label="Navegación principal">
-                  <button
-                    type="button"
-                    className="bumper-nav-btn"
-                    title="Sección anterior (L1)"
-                    onClick={() => handleDeckAction('tabPrev')}
-                  >
-                    L1
-                  </button>
-                  {TABS.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className={`nav-tab compact ${tab === id ? 'active' : ''}`}
-                      onClick={() => switchTab(id)}
-                    >
-                      <span>{sectionTitleMap[id]}</span>
-                      {id === 'updates' && updateItems.length > 0 && (
-                        <span className="nav-badge">{updateItems.length}</span>
-                      )}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="bumper-nav-btn"
-                    title="Siguiente sección (R1)"
-                    onClick={() => handleDeckAction('tabNext')}
-                  >
-                    R1
-                  </button>
-                </nav>
-              </div>
-            )}
+            <div className="top-section-heading">
+              <h1 className="top-section-title">{sectionTitleMap[tab]}</h1>
+              {ADVANCED.includes(tab) && <button type="button" className="console-picker-btn" onClick={() => switchTab('settings')}><ChevronLeft size={14} /> {t.navSettings}</button>}
+            </div>
 
             <div className="top-right">
               <label className="search-pill">
@@ -1178,17 +947,25 @@ export default function App() {
                 <input
                   ref={searchRef}
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t.searchPlaceholder}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    // Outside the catalogue, a search always lands on My games, which also offers matching ports.
+                    if (tab !== 'ports' && tab !== 'library') setTab('library');
+                  }}
+                  type="text"
+                  placeholder={tab === 'ports' ? L('Buscar ports por juego…', 'Search ports by game…') : t.searchPlaceholder}
                   aria-label={t.searchPlaceholder}
                 />
+                {search && <button type="button" className="search-clear" aria-label={L('Borrar búsqueda', 'Clear search')} onClick={() => setSearch('')}><X size={14} /></button>}
               </label>
               <div className="status-cluster">
                 <Wifi size={15} />
-                <span className="status-battery">
-                  {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
-                  {sys.battery_percent ?? 84}%
-                </span>
+                {sys.battery_percent !== null && (
+                  <span className="status-battery">
+                    {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
+                    {sys.battery_percent}%
+                  </span>
+                )}
                 <span>{clock}</span>
               </div>
             </div>
@@ -1210,10 +987,12 @@ export default function App() {
             </div>
             <div className="status-cluster">
               <Wifi size={15} />
-              <span className="status-battery">
-                {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
-                {sys.battery_percent ?? 84}%
-              </span>
+              {sys.battery_percent !== null && (
+                <span className="status-battery">
+                  {sys.charging ? <BatteryCharging size={16} /> : <BatteryMedium size={16} />}
+                  {sys.battery_percent}%
+                </span>
+              )}
               <span>{clock}</span>
             </div>
           </header>
@@ -1256,14 +1035,33 @@ export default function App() {
                     </div>
                   </div>
                 )}
+                {selectedGame.missing_label && selectedGame.kind === 'port' && (
+                  <LocatePanel
+                    game={selectedGame}
+                    notify={showToast}
+                    onLocated={(library) => setState((prev) => ({ ...prev, library }))}
+                  />
+                )}
 
+                {detail?.id === selectedGame.id && detail.native_ports && (
+                  <NativePortPanel
+                    ports={detail.native_ports}
+                    onPlay={(id) => void playById(id)}
+                    onInstall={(port) => {
+                      void openPortByRepo(port.repository);
+                      void handleInstallPort(port.repository, port.name, selectedGame.id);
+                    }}
+                    onOpen={(repository) => void openPortByRepo(repository)}
+                  />
+                )}
                 <div className="action-row">
                   <button
                     type="button"
-                    className="btn-tactile btn-play-glow"
+                    data-first
+                    className="btn-tactile btn-play-glow btn-big"
                     onClick={() => void handlePlay(selectedGame)}
                   >
-                    <Play size={18} fill="currentColor" /> {t.play}
+                    <Play size={18} fill="currentColor" /> {selectedGame.kind === 'emulated' && detail?.native_ports?.some((p) => p.working) ? L('Jugar con el emulador', 'Play with the emulator') : t.play}
                   </button>
                   <button
                     type="button"
@@ -1277,19 +1075,25 @@ export default function App() {
                     className="btn-tactile"
                     onClick={() => void handleSearchCovers(selectedGame)}
                   >
-                    <Image size={16} /> Carátula
+                    <Image size={16} /> {L('Carátula', 'Cover')}
                   </button>
                   <button
                     type="button"
                     className="btn-tactile"
                     onClick={() => void handleOpenFolder(selectedGame)}
                   >
-                    <FolderOpen size={16} /> Carpeta
+                    <FolderOpen size={16} /> {L('Carpeta', 'Folder')}
                   </button>
+                  {selectedGame.kind === 'port' && selectedGame.repository && (
+                    <button type="button" className="btn-tactile" onClick={() => void openPortByRepo(selectedGame.repository)}>
+                      <Download size={16} /> {L('Archivos y actualización', 'Files and update')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn-tactile"
-                    title="Ocultar de la biblioteca"
+                    title={L('Ocultar de la biblioteca', 'Hide from the library')}
+                    aria-label={L('Ocultar de la biblioteca', 'Hide from the library')}
                     onClick={() => void handleHideGame(selectedGame)}
                   >
                     <EyeOff size={16} />
@@ -1297,7 +1101,9 @@ export default function App() {
                   <button
                     type="button"
                     className="btn-tactile"
-                    title="Favorito"
+                    title={L('Favorito', 'Favorite')}
+                    aria-label={L('Favorito', 'Favorite')}
+                    aria-pressed={selectedGame.favorite}
                     onClick={() => void handleFavorite(selectedGame)}
                   >
                     <Star size={16} fill={selectedGame.favorite ? '#fbbf24' : 'none'} color={selectedGame.favorite ? '#fbbf24' : 'currentColor'} />
@@ -1314,9 +1120,6 @@ export default function App() {
                       {tag}
                     </span>
                   ))}
-                  {detail?.adapter && (
-                    <span className="tech-tag">Adaptador: {detail.adapter}</span>
-                  )}
                   {selectedGame.repository && !selectedGame.repository.startsWith('web/') && (
                     <button
                       type="button"
@@ -1337,13 +1140,13 @@ export default function App() {
             {coverPickerOpen && (
               <div className="glass-panel">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <strong>Elegir carátula para {selectedGame.name}</strong>
+                  <strong>{L('Elegir carátula para', 'Choose a cover for')} {selectedGame.name}</strong>
                   <button type="button" className="console-picker-btn" onClick={() => setCoverPickerOpen(false)}>
-                    <X size={14} /> Cerrar
+                    <X size={14} /> {L('Cerrar', 'Close')}
                   </button>
                 </div>
                 {coverSearching ? (
-                  <p style={{ margin: 0, color: 'var(--dim)' }}>Buscando portadas en Libretro / Wikipedia / SteamGridDB…</p>
+                  <p style={{ margin: 0, color: 'var(--dim)' }}>{L('Buscando carátulas…', 'Searching for covers…')}</p>
                 ) : coverCandidates.length > 0 ? (
                   <div className="cover-picker-grid">
                     {coverCandidates.map((cand) => (
@@ -1359,7 +1162,7 @@ export default function App() {
                     ))}
                   </div>
                 ) : (
-                  <p style={{ margin: 0, color: 'var(--dim)' }}>No se encontraron carátulas para este título.</p>
+                  <p style={{ margin: 0, color: 'var(--dim)' }}>{L('No se encontraron carátulas para este título.', 'No covers were found for this title.')}</p>
                 )}
               </div>
             )}
@@ -1373,13 +1176,13 @@ export default function App() {
                     className="console-picker-btn"
                     onClick={() => void handleRestorePreset(selectedGame)}
                   >
-                    <RotateCcw size={14} /> Restaurar ajustes anteriores
+                    <RotateCcw size={14} /> {L('Restaurar ajustes anteriores', 'Restore previous settings')}
                   </button>
                 )}
               </div>
 
               {detailLoading ? (
-                <p style={{ margin: 0, color: 'var(--dim)' }}>Cargando perfiles compatibles…</p>
+                <p style={{ margin: 0, color: 'var(--dim)' }}>{L('Cargando perfiles…', 'Loading profiles…')}</p>
               ) : detail && detail.presets.length > 0 ? (
                 <div className="profiles-grid">
                   {detail.presets.map((p) => {
@@ -1406,10 +1209,10 @@ export default function App() {
                           </span>
                           <span>
                             {busy
-                              ? 'Aplicando perfil…'
+                              ? L('Aplicando perfil…', 'Applying profile…')
                               : p.preview_error
                                 ? p.preview_error
-                                : p.objective || `${p.changes_count} ajustes listos para aplicar`}
+                                : p.objective || L(`${p.changes_count} ajustes`, `${p.changes_count} settings`)}
                           </span>
                         </span>
                       </button>
@@ -1419,15 +1222,21 @@ export default function App() {
               ) : (
                 <div className="glass-panel" style={{ padding: '14px 18px' }}>
                   <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
-                    Este juego aún no tiene perfiles automáticos en el catálogo ({detail?.adapter || 'sin adaptador'}). Podés lanzarlo directo o gestionar sus archivos desde Carpeta.
+                    {L('Todavía no hay perfiles para este juego. Se puede jugar con sus ajustes actuales.', 'There are no profiles for this game yet. It can be played with its current settings.')}
                   </p>
                 </div>
               )}
             </div>
 
+            <ToolList scope="game" target={selectedGame.id} version={toolVersion} onOpen={openToolFor} />
+            <div className="action-row">
+              <button type="button" className="btn-tactile" onClick={() => askFor('new', selectedGame)}><MessageSquare size={16} /> {L('Pedir ayuda con este juego', 'Ask for help with this game')}</button>
+              <button type="button" className="btn-tactile" onClick={() => askFor('report', selectedGame)}><TriangleAlert size={16} /> {L('Avisar de un problema', 'Report a problem')}</button>
+            </div>
+
             {detail && detail.diagnostics.length > 0 && (
-              <div className="glass-panel" style={{ padding: '14px 18px' }}>
-                <strong style={{ fontSize: '0.86rem', fontFamily: 'var(--font-display)' }}>Diagnóstico rápido</strong>
+              <details className="glass-panel" style={{ padding: '14px 18px' }}>
+                <summary>{L('Información técnica', 'Technical information')}</summary>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {detail.diagnostics.map((d, idx) => (
                     <span key={idx} style={{ fontSize: '0.8rem', color: d.ok ? '#86efac' : '#fca5a5', wordBreak: 'break-all' }}>
@@ -1435,22 +1244,19 @@ export default function App() {
                     </span>
                   ))}
                 </div>
-              </div>
+              </details>
             )}
           </section>
         ) : bridgeOffline ? (
           <section className="page-enter" key="offline">
             <div className="glass-panel" style={{ maxWidth: 620, margin: '48px auto', alignItems: 'flex-start' }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)' }}>No se pudo conectar con tu biblioteca local</h2>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)' }}>{L('No se pudo abrir la biblioteca', 'The library could not be opened')}</h2>
               <p style={{ margin: 0, color: 'var(--dim)', lineHeight: 1.5 }}>
-                El servicio local de Deck Library no respondió. Probá reintentar o abrir el modo clásico (GTK).
+                {L('Deck Library no respondió. Si sigue igual, cerrar la app y volver a abrirla.', 'Deck Library did not respond. If it stays like this, close the app and open it again.')}
               </p>
               <div className="action-row">
                 <button type="button" className="btn-tactile btn-accent-glow" onClick={() => void loadLiveState()}>
-                  <RefreshCw size={16} /> Reintentar
-                </button>
-                <button type="button" className="btn-tactile" onClick={() => void openClassicGtk()}>
-                  <Wrench size={15} /> {t.openClassic}
+                  <RefreshCw size={16} /> {L('Reintentar', 'Try again')}
                 </button>
               </div>
             </div>
@@ -1459,104 +1265,83 @@ export default function App() {
           <section className="page-enter" key="loading">
             <div className="glass-panel" style={{ maxWidth: 420, margin: '72px auto', alignItems: 'center', textAlign: 'center' }}>
               <RefreshCw size={24} color="#22d3ee" />
-              <strong>Cargando tu biblioteca de Steam Deck…</strong>
+              <strong>{L('Cargando los juegos…', 'Loading your games…')}</strong>
             </div>
           </section>
         ) : tab === 'home' ? (
           <section className="page-enter" key="home">
-            <div className="home-hero">
-              <div>
-                <div className="home-eyebrow">
-                  {heroGame && <ConsoleIcon platform={heroGame.platform} size={14} />}
-                  <span>{heroGame ? heroGame.platform : t.homeHeroEyebrow}</span>
-                </div>
-                <h1>{heroGame?.name || 'Deck Library'}</h1>
-                <p>{heroGame?.note || `${state.library.length} juegos gestionados en tu Steam Deck.`}</p>
-                <div className="action-row">
-                  {heroGame && (
-                    <button
-                      type="button"
-                      className="btn-tactile btn-play-glow"
-                      onClick={() => void handlePlay(heroGame)}
-                    >
-                      <Play size={18} fill="currentColor" /> {t.play}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-tactile btn-accent-glow"
-                    onClick={() => switchTab('ports')}
-                  >
-                    <Compass size={17} /> {t.homeExploreAll}
-                  </button>
-                </div>
-              </div>
-              <div className="stat-tiles">
-                <div className="stat-tile">
-                  <strong style={{ color: '#22c55e' }}>{state.library.length}</strong>
-                  <span>En biblioteca</span>
-                </div>
-                <div className="stat-tile">
-                  <strong style={{ color: '#38bdf8' }}>{inSteamCount}</strong>
-                  <span>En Steam</span>
-                </div>
-                <div className="stat-tile">
-                  <strong style={{ color: '#f59e0b' }}>{platformCount}</strong>
-                  <span>Plataformas</span>
-                </div>
-                <div className="stat-tile">
-                  <strong style={{ color: '#f43f5e' }}>{state.catalog_count}</strong>
-                  <span>Catálogo ports</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="section-head" style={{ marginBottom: 10 }}>
-              <div>
-                <h1 style={{ fontSize: '1.22rem' }}>{t.homeContinue}</h1>
-              </div>
-            </div>
-            <div className="cover-grid">
-              {homeGames.slice(0, 6).map((game, i) => (
-                <button
-                  key={game.id}
-                  type="button"
-                  className={`game-card ${i === focusedIndex ? 'focused' : ''}`}
-                  onClick={() => {
-                    sound.confirmChime();
-                    setSelectedGameId(game.id);
-                  }}
-                >
-                  <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
-                  <div className="card-meta">
-                    <strong>{game.name}</strong>
-                    <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
+            {state.library.length > 0 && heroGame ? (
+              <>
+                <div className="home-hero">
+                  <div className="home-hero-cover"><CoverGraphic game={heroGame} /></div>
+                  <div>
+                    <div className="home-eyebrow">
+                      <ConsoleIcon platform={heroGame.platform} size={14} />
+                      <span>{heroGame.platform}</span>
+                    </div>
+                    <h2>{heroGame.name}</h2>
+                    <div className="action-row">
+                      <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => void handlePlay(heroGame)}>
+                        <Play size={18} fill="currentColor" /> {t.play}
+                      </button>
+                      <button type="button" className="btn-tactile btn-big" onClick={() => openGame(heroGame.id)}>{L('Ver detalles', 'Details')}</button>
+                    </div>
                   </div>
+                </div>
+                <div className="row-head">
+                  <h2>{t.homeContinue}</h2>
+                  <button type="button" className="console-picker-btn" onClick={() => switchTab('library')}>{L(`Ver todos mis juegos (${state.library.length})`, `See all my games (${state.library.length})`)}</button>
+                </div>
+                <div className="cover-grid">{homeGames.slice(1, 7).map(gameCard)}</div>
+              </>
+            ) : (
+              <div className="welcome">
+                <h2>{L('¿Por dónde empezar?', 'Where to start?')}</h2>
+                <button type="button" data-first disabled={scanning} onClick={() => void handleRescan()}>
+                  <Search size={24} />
+                  <span><strong>{L('Buscar mis juegos', 'Find my games')}</strong><small>{L('Agrega los juegos que ya están en esta Deck.', 'Adds the games already on this Deck.')}</small></span>
                 </button>
-              ))}
-            </div>
+                <button type="button" onClick={() => switchTab('ports')}>
+                  <Compass size={24} />
+                  <span><strong>{t.navPorts}</strong><small>{L('Juegos de consola que funcionan sin emulador, con la copia propia.', 'Console games that run without an emulator, using your own copy.')}</small></span>
+                </button>
+                <button type="button" onClick={() => switchTab('sync')}>
+                  <ArrowLeftRight size={24} />
+                  <span><strong>{t.navSync}</strong><small>{L('Enviar juegos y partidas por la red de casa.', 'Send games and saves over the home network.')}</small></span>
+                </button>
+              </div>
+            )}
+            {newPorts.length > 0 && (
+              <>
+                <div className="row-head">
+                  <h2>{L('Ports nuevos', 'New ports')}</h2>
+                  <button type="button" className="console-picker-btn" onClick={() => { setPortFilter('All'); setPortTab('new'); switchTab('ports'); }}>{L('Ver todos los ports', 'See all ports')}</button>
+                </div>
+                <div className="ports-grid">{newPorts.map(portCard)}</div>
+              </>
+            )}
           </section>
         ) : tab === 'library' ? (
           <section className="page-enter" key="library">
             <div className="toolbar-strip">
               <div className="toolbar-left">
-                <div className="segment-group" role="tablist" aria-label="Tipo de contenido">
+                <div className="segment-group" role="group" aria-label={L('Qué juegos mostrar', 'Which games to show')}>
                   {(
                     [
-                      ['all', 'Todos'],
-                      ['ports', 'Ports'],
-                      ['emulators', 'Emuladores'],
-                      ['favorites', 'Favoritos'],
+                      ['all', L('Todos', 'All')],
+                      ['ports', L('Ports', 'Ports')],
+                      ['emulators', L('Con emulador', 'Emulated')],
+                      ['favorites', L('Favoritos', 'Favorites')],
                     ] as const
                   ).map(([id, label]) => (
                     <button
                       key={id}
                       type="button"
+                      aria-pressed={kindFilter === id}
                       className={`segment-btn ${kindFilter === id ? 'active' : ''}`}
                       onClick={() => {
                         sound.togglePop(true);
                         setKindFilter(id);
-                        setFocusedIndex(-1);
                       }}
                     >
                       {label}
@@ -1567,16 +1352,15 @@ export default function App() {
                 <ConsolePicker
                   value={platformFilter}
                   options={libraryPlatformOptions}
-                  allLabel="Todas las consolas"
+                  allLabel={L('Todas las consolas', 'All consoles')}
                   onChange={(plat) => {
                     setPlatformFilter(plat);
-                    setFocusedIndex(-1);
                   }}
                 />
               </div>
 
               <div className="toolbar-right">
-                <span className="toolbar-count">{filteredLibrary.length} juegos</span>
+                <span className="toolbar-count" role="status">{filteredLibrary.length} {L('juegos', 'games')}</span>
                 {missingCoversCount > 0 && (
                   <button
                     type="button"
@@ -1585,7 +1369,7 @@ export default function App() {
                     onClick={() => void handleAutofillCovers(false)}
                   >
                     <Image size={14} />
-                    <span>{autofillingCovers ? 'Buscando…' : `Completar portadas (${missingCoversCount})`}</span>
+                    <span>{autofillingCovers ? L('Buscando…', 'Searching…') : `${L('Completar portadas', 'Fill in covers')} (${missingCoversCount})`}</span>
                   </button>
                 )}
                 <button
@@ -1595,182 +1379,47 @@ export default function App() {
                   onClick={() => void handleRescan()}
                 >
                   <RefreshCw size={14} />
-                  <span>{scanning ? 'Escaneando…' : t.rescanLibrary}</span>
+                  <span>{scanning ? L('Buscando…', 'Searching…') : t.rescanLibrary}</span>
                 </button>
               </div>
             </div>
 
-            <div className="cover-grid">
-              {filteredLibrary.map((game, i) => (
-                <button
-                  key={game.id}
-                  type="button"
-                  className={`game-card ${i === focusedIndex ? 'focused' : ''}`}
-                  onClick={() => {
-                    sound.confirmChime();
-                    setSelectedGameId(game.id);
-                  }}
-                >
-                  <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
-                  <div className="card-meta">
-                    <strong>{game.name}</strong>
-                    <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        ) : tab === 'ports' ? (
-          <section className="page-enter" key="ports">
-            <div className="toolbar-strip">
-              <div className="toolbar-left">
-                <div className="segment-group">
-                  <button
-                    type="button"
-                    className={`segment-btn ${portFilter === 'Switch 2' ? 'active' : ''}`}
-                    onClick={() => {
-                      sound.togglePop(true);
-                      setPortFilter('Switch 2');
-                    }}
-                  >
-                    <ConsoleIcon platform="Switch 2" size={14} />
-                    <span>Switch 2</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`segment-btn ${portFilter === 'All' ? 'active' : ''}`}
-                    onClick={() => {
-                      sound.togglePop(true);
-                      setPortFilter('All');
-                    }}
-                  >
-                    <span>Todos</span>
-                  </button>
-                </div>
-
-                <ConsolePicker
-                  value={portFilter}
-                  options={portPlatformOptions}
-                  allLabel="Elegir consola"
-                  onChange={(plat) => setPortFilter(plat)}
-                />
-              </div>
-
-              <div className="toolbar-right">
-                <span className="toolbar-count">{catalogTotal || catalog.length} ports</span>
-              </div>
-            </div>
-
-            <div className="ports-grid">
-              {catalog.map((port) => {
-                const col = platformAccent(port.platform);
-                const repoUrl = port.repository.startsWith('web/longshot')
-                  ? 'https://git.magicbean.dev/MagicBeanDev/Longshot'
-                  : `https://github.com/${port.repository}`;
-                const displayName = port.game_title || port.name;
-                const job = jobs[port.repository.toLowerCase()];
-                return (
-                  <article
-                    key={port.repository}
-                    className="port-card-rich clickable"
-                    style={{ ['--card-accent' as string]: col }}
-                    onClick={() => void handleOpenPortDetail(port)}
-                  >
-                    <PortCoverThumb
-                      title={displayName}
-                      platform={port.platform}
-                      src={portCoverSrc(port)}
-                    />
-                    <div className="port-card-body">
-                      <div className="port-card-top">
-                        <span className="port-platform-label">
-                          <ConsoleIcon platform={port.platform} size={14} />
-                          <span>{port.platform}</span>
-                        </span>
-                        <span className="pill-glass" style={{ padding: '3px 8px', fontSize: '0.68rem' }}>
-                          {(port.supported_os || ['linux', 'windows']).join(' · ')}
-                        </span>
-                      </div>
-                      <h3>{displayName}</h3>
-                      <p>{port.note || port.description || port.name}</p>
-                      <div className="port-card-foot">
-                        <span className="repo-code">{job?.message || port.repository}</span>
-                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                          {port.installed ? (
-                            <span className="pill-glass" style={{ padding: '5px 10px', fontSize: '0.72rem', color: '#86efac' }}>
-                              {t.installedBadge}
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn-tactile btn-play-glow"
-                              style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
-                              disabled={job?.status === 'running'}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleInstallPort(port.repository, displayName);
-                              }}
-                            >
-                              <Download size={13} /> {job?.status === 'running' ? '…' : t.installPort}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn-tactile"
-                            style={{ height: 32, padding: '0 10px', fontSize: '0.76rem' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              sound.confirmChime();
-                              void openExternal(repoUrl);
-                            }}
-                          >
-                            <ExternalLink size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ) : tab === 'favorites' ? (
-          <section className="page-enter" key="favorites">
-            <div className="section-head">
-              <div>
-                <h1>Favoritos</h1>
-                <p>Acceso directo a tus juegos y ports marcados con estrella.</p>
-              </div>
-              <span className="toolbar-count">{favoriteGames.length} favoritos</span>
-            </div>
-            {favoriteGames.length > 0 ? (
-              <div className="cover-grid">
-                {favoriteGames.map((game) => (
-                  <button
-                    key={game.id}
-                    type="button"
-                    className="game-card"
-                    onClick={() => {
-                      sound.confirmChime();
-                      setSelectedGameId(game.id);
-                    }}
-                  >
-                    <CoverGraphic game={game} showPlayPill onQuickPlay={(g) => void handlePlay(g)} />
-                    <div className="card-meta">
-                      <strong>{game.name}</strong>
-                      <span>{game.kind === 'port' ? t.nativePort : game.platform}</span>
-                    </div>
-                  </button>
-                ))}
-              </div>
+            {filteredLibrary.length > 0 ? (
+              <div className="cover-grid">{filteredLibrary.map(gameCard)}</div>
             ) : (
-              <div className="glass-panel">
-                <p style={{ margin: 0, color: 'var(--dim)' }}>
-                  Todavía no marcaste ningún favorito. Abrí un juego en Biblioteca y tocá la estrella para fijarlo acá.
-                </p>
+              <div className="empty-panel">
+                <strong>
+                  {!state.library.length ? L('Todavía no hay juegos', 'No games yet')
+                    : kindFilter === 'favorites' && !search ? L('Todavía no hay favoritos. Se agregan con la estrella de cada juego.', 'No favorites yet. Add them with the star on each game.')
+                    : L('Ningún juego coincide', 'No games match')}
+                </strong>
+                {state.library.length > 0 && (
+                  <button type="button" className="btn-tactile" onClick={() => { setKindFilter('all'); setPlatformFilter('All'); setSearch(''); }}>{L('Ver todos los juegos', 'See all games')}</button>
+                )}
               </div>
             )}
+            {foundPorts.length > 0 && (
+              <>
+                <div className="row-head">
+                  <h2>{L('Ports para instalar', 'Ports to install')}</h2>
+                  <button type="button" className="console-picker-btn" onClick={() => { setPortFilter('All'); setPortTab('all'); switchTab('ports'); }}>{L('Buscar en todos los ports', 'Search all ports')}</button>
+                </div>
+                <div className="ports-grid">{foundPorts.map(portCard)}</div>
+              </>
+            )}
           </section>
+        ) : tab === 'ports' ? (
+          <PortsSection
+            search={search}
+            onClearSearch={() => setSearch('')}
+            tab={portTab}
+            onTab={setPortTab}
+            platform={portFilter}
+            onPlatform={setPortFilter}
+            jobs={jobs}
+            version={portVersion}
+            onOpen={(port) => void handleOpenPortDetail(port)}
+          />
         ) : tab === 'emulators' ? (
           <EmulatorsSection
             ecosystem={ecosystem}
@@ -1793,26 +1442,24 @@ export default function App() {
           <SyncSection
             sync={state.sync}
             ecosystem={ecosystem}
-            onSyncChange={(next) => setState((prev) => ({ ...prev, sync: next }))}
+            onSyncChange={setSync}
             onEcosystemChange={setEcosystem}
             showToast={showToast}
           />
+        ) : tab === 'requests' ? (
+          <RequestsSection key={requestStart.key} overview={requests} reload={loadRequests} library={state.library} start={requestStart.game} startView={requestStart.view} notify={showToast} />
         ) : tab === 'tools' ? (
           <section className="page-enter" key="tools">
-            <div className="section-head">
-              <div>
-                <h1>{t.toolsTitle}</h1>
-              </div>
-            </div>
+            <ToolList scope="app" version={toolVersion} onOpen={openToolFor} />
             <div className="glass-panel" style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                     <Image size={18} color="#22d3ee" />
-                    <strong>Portadas automáticas (2:3 verticales)</strong>
+                    <strong>{L('Carátulas', 'Covers')}</strong>
                   </div>
                   <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
-                    Descarga portadas faltantes y corrige carátulas apaisadas o de baja resolución usando SteamGridDB y Libretro.
+                    {L('Descarga las que faltan y cambia las cuadradas, apaisadas o chicas por una vertical del mismo juego. La anterior queda guardada.', 'Downloads missing covers and replaces square, wide or small ones with a vertical cover of the same game. The previous one is kept.')}
                   </p>
                 </div>
                 <button
@@ -1821,54 +1468,13 @@ export default function App() {
                   disabled={autofillingCovers}
                   onClick={() => void handleAutofillCovers(true)}
                 >
-                  <Image size={15} /> {autofillingCovers ? 'Descargando portadas…' : 'Completar y normalizar portadas'}
+                  <Image size={15} /> {autofillingCovers ? L('Descargando…', 'Downloading…') : L('Mejorar carátulas', 'Improve covers')}
                 </button>
               </div>
             </div>
-            <div className="glass-panel" style={{ marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                    <Wrench size={18} color="#22d3ee" />
-                    <strong>Temas e interfaz (volver a versiones anteriores)</strong>
-                  </div>
-                  <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.88rem' }}>
-                    Elegí en cualquier momento entre el diseño moderno con barra lateral, la barra superior flotante o la interfaz clásica Legacy (GTK). Todos comparten tu biblioteca y ajustes.
-                  </p>
-                </div>
-                <div className="action-row">
-                  <button
-                    type="button"
-                    className={`btn-tactile ${sidebarVisible ? 'btn-accent-glow' : ''}`}
-                    onClick={() => void updatePref({ sidebar_visible: true, nav_layout: 'sidebar' })}
-                  >
-                    <PanelLeftOpen size={15} /> Barra lateral
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn-tactile ${!sidebarVisible ? 'btn-accent-glow' : ''}`}
-                    onClick={() => void updatePref({ sidebar_visible: false, nav_layout: 'topbar' })}
-                  >
-                    <PanelLeftClose size={15} /> Barra superior
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
-                    onClick={async () => {
-                      sound.confirmChime();
-                      showToast('Cambiando al tema legacy…');
-                      await openClassicGtk();
-                    }}
-                  >
-                    <RotateCcw size={15} /> Tema Legacy (GTK)
-                  </button>
-                </div>
-              </div>
-            </div>
-
             {hiddenGames.length > 0 && (
               <div className="glass-panel" style={{ marginBottom: 16 }}>
-                <strong style={{ fontFamily: 'var(--font-display)' }}>Juegos ocultos ({hiddenGames.length})</strong>
+                <strong style={{ fontFamily: 'var(--font-display)' }}>{L('Juegos ocultos', 'Hidden games')} ({hiddenGames.length})</strong>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {hiddenGames.map((hg) => (
                     <div key={hg.id} className="setting-row" style={{ padding: '6px 0' }}>
@@ -1882,47 +1488,23 @@ export default function App() {
                           if (res) {
                             setState((prev) => ({ ...prev, library: res.library }));
                             setHiddenGames((prev) => prev.filter((x) => x.id !== hg.id));
-                            showToast(`${hg.name} restaurado en la biblioteca.`);
+                            showToast(L(`${hg.name} volvió a la biblioteca.`, `${hg.name} is back in the library.`));
                           }
                         }}
                       >
-                        <RotateCcw size={13} /> Restaurar
+                        <RotateCcw size={13} /> {L('Mostrar de nuevo', 'Show again')}
                       </button>
                     </div>
                   ))}
                 </div>
               </div>
             )}
-            <h3 style={{ margin: '0 0 12px', fontFamily: 'var(--font-display)' }}>{t.toolsSwitch2}</h3>
-            <div className="ports-grid">
-              {state.switch2_emulators.emulators.map((emu) => (
-                <article key={emu.name} className="port-card" style={{ ['--card-accent' as string]: '#e60012' }}>
-                  <h3>{emu.name}</h3>
-                  <p>{prefs.language === 'en' && emu.note_en ? emu.note_en : emu.note}</p>
-                  <div className="port-card-foot">
-                    <span className="repo-code">{emu.systems.join(' · ')}</span>
-                    <button
-                      type="button"
-                      className="btn-tactile"
-                      style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
-                      onClick={() => {
-                        sound.confirmChime();
-                        void openExternal(emu.url);
-                      }}
-                    >
-                      <ExternalLink size={13} /> GitHub
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
           </section>
         ) : tab === 'updates' ? (
           <section className="page-enter" key="updates">
             <div className="section-head">
               <div>
-                <h1>{t.updatesTitle}</h1>
-                <p>Actualizaciones reales de tus ports instalados y de Deck Library.</p>
+                <p>{L('Versiones nuevas de los ports instalados y de Deck Library.', 'New versions of installed ports and of Deck Library.')}</p>
               </div>
               <button
                 type="button"
@@ -1935,19 +1517,21 @@ export default function App() {
                     const res = await checkUpdatesNow();
                     if (res) {
                       setState((prev) => ({ ...prev, updates_count: res.count, updates_items: res.items }));
-                      showToast(res.count > 0 ? `${res.count} actualizaciones de ports disponibles` : t.updatesEmpty);
+                      if (res.rate_limited) showToast(t.updatesRateLimited);
+                      else if (res.incomplete) showToast(t.updatesIncomplete);
+                      else showToast(res.count > 0 ? L(`${res.count} actualizaciones disponibles`, `${res.count} updates available`) : t.updatesEmpty);
                     }
                   } finally {
                     setCheckingUpdates(false);
                   }
                 }}
               >
-                <RefreshCw size={15} /> {checkingUpdates ? 'Comprobando…' : t.checkUpdates}
+                <RefreshCw size={15} /> {checkingUpdates ? L('Comprobando…', 'Checking…') : t.checkUpdates}
               </button>
             </div>
             <div className="glass-panel">
               {updateItems.length > 0 ? (
-                <div className="ports-grid">
+                <div className="ports-grid update-grid">
                   {updateItems.map((item) => {
                     const job = item.repository ? jobs[item.repository.toLowerCase()] : undefined;
                     const cover = artPathSrc(item.cover_path);
@@ -1963,7 +1547,7 @@ export default function App() {
                         <div className="port-card-body">
                           <div className="port-card-top">
                             <span className="pill-glass" style={{ padding: '4px 9px', fontSize: '0.72rem' }}>
-                              {item.installed || 'Instalado'} <ArrowRight size={11} /> <strong style={{ color: '#4ade80' }}>{item.latest}</strong>
+                              {item.installed || t.installedBadge} <ArrowRight size={11} /> <strong style={{ color: '#4ade80' }}>{item.latest}</strong>
                             </span>
                             <span className="pill-glass" style={{ padding: '3px 8px', fontSize: '0.68rem', textTransform: 'uppercase' }}>
                               {item.kind === 'wii' ? 'WiiCompiled' : item.kind === 'app' ? 'Deck Library' : 'Port'}
@@ -1972,7 +1556,7 @@ export default function App() {
                           <h3>{item.name}</h3>
                           <p>{item.notes || item.label}</p>
                           <div className="port-card-foot">
-                            <span className="repo-code">{job?.message || 'Tocá para ver changelog completo'}</span>
+                            <span className="repo-code">{job?.message || L('Ver los cambios', 'See what changed')}</span>
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                               {item.can_update ? (
                                 <button
@@ -1985,27 +1569,26 @@ export default function App() {
                                     void handleInstallPort(item.repository, item.name);
                                   }}
                                 >
-                                  <Download size={13} /> {job?.status === 'running' ? 'Actualizando…' : 'Actualizar'}
+                                  <Download size={13} /> {job?.status === 'running' ? L('Actualizando…', 'Updating…') : L('Actualizar', 'Update')}
                                 </button>
-                              ) : item.kind === 'wii' ? (
+                              ) : item.tool ? (
                                 <button
                                   type="button"
-                                  className="btn-tactile btn-accent-glow"
+                                  className="btn-tactile btn-play-glow"
                                   style={{ height: 32, padding: '0 12px', fontSize: '0.76rem' }}
-                                  onClick={async (e) => {
+                                  onClick={(e) => {
                                     e.stopPropagation();
-                                    sound.confirmChime();
-                                    await openClassicGtk();
-                                    showToast('Abriendo asistente de actualización WiiCompiled…');
+                                    openToolFor({ id: item.tool!, target: '' });
                                   }}
                                 >
-                                  <Wrench size={13} /> Asistente
+                                  <Download size={13} /> {L('Actualizar', 'Update')}
                                 </button>
                               ) : null}
                               {item.page && (
                                 <button
                                   type="button"
                                   className="btn-tactile"
+                                  aria-label={L('Abrir la página del proyecto', 'Open the project page')}
                                   style={{ height: 32, padding: '0 10px', fontSize: '0.76rem' }}
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -2030,11 +1613,6 @@ export default function App() {
           </section>
         ) : (
           <section className="page-enter" key="settings">
-            <div className="section-head">
-              <div>
-                <h1>{t.settingsTitle}</h1>
-              </div>
-            </div>
             <div className="settings-grid">
               <div className="glass-panel">
                 <div className="setting-row">
@@ -2101,47 +1679,35 @@ export default function App() {
                         className={`segment-btn ${prefs.theme === th ? 'active' : ''}`}
                         onClick={() => void updatePref({ theme: th })}
                       >
-                        {th === 'dark' ? 'Oscuro' : 'Claro'}
+                        {th === 'dark' ? L('Oscuro', 'Dark') : L('Claro', 'Light')}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="setting-row">
-                  <div>
-                    <strong>Diseño de interfaz / Temas anteriores</strong>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--dim)', marginTop: 2 }}>
-                      Alterná entre barra lateral, barra superior (sin barra izquierda) o volver al tema Legacy GTK.
+                {([
+                  [L('Tamaño', 'Size'), 'ui_scale', [[1, L('Normal', 'Normal')], [1.12, L('Grande', 'Large')], [1.25, L('Muy grande', 'Very large')]]],
+                  [L('Al abrir', 'Open on'), 'start_page', [['home', t.navHome], ['library', t.navLibrary], ['ports', L('Ports', 'Ports')]]],
+                  [L('Botones del mando', 'Controller buttons'), 'buttons', [['xbox', 'Xbox / Deck'], ['playstation', 'PlayStation'], ['nintendo', 'Nintendo']]],
+                ] as Array<[string, keyof Preferences, Array<[string | number, string]>]>).map(([label, key, options]) => (
+                  <div key={key} className="setting-row">
+                    <strong>{label}</strong>
+                    <div className="segment-group" role="group" aria-label={label}>
+                      {options.map(([value, name]) => (
+                        <button key={value} type="button" aria-pressed={prefs[key] === value} className={`segment-btn ${prefs[key] === value ? 'active' : ''}`} onClick={() => void updatePref({ [key]: value } as Partial<Preferences>)}>{name}</button>
+                      ))}
                     </div>
                   </div>
-                  <div className="segment-group">
-                    <button
-                      type="button"
-                      className={`segment-btn ${sidebarVisible ? 'active' : ''}`}
-                      onClick={() => void updatePref({ sidebar_visible: true, nav_layout: 'sidebar' })}
-                    >
-                      Barra lateral
-                    </button>
-                    <button
-                      type="button"
-                      className={`segment-btn ${!sidebarVisible ? 'active' : ''}`}
-                      onClick={() => void updatePref({ sidebar_visible: false, nav_layout: 'topbar' })}
-                    >
-                      Barra superior
-                    </button>
-                    <button
-                      type="button"
-                      className="segment-btn"
-                      onClick={async () => {
-                        sound.confirmChime();
-                        showToast('Cambiando al tema legacy…');
-                        await openClassicGtk();
-                      }}
-                    >
-                      Legacy GTK
-                    </button>
-                  </div>
-                </div>
+                ))}
               </div>
+            </div>
+            <div className="row-head"><h2>{L('Más opciones', 'More options')}</h2></div>
+            <div className="advanced-grid">
+              {advancedPages.map((page) => (
+                <button key={page.id} type="button" onClick={() => switchTab(page.id)}>
+                  {page.icon}
+                  <span><strong>{sectionTitleMap[page.id]}</strong><small>{page.text}</small></span>
+                </button>
+              ))}
             </div>
           </section>
         )}
@@ -2153,19 +1719,19 @@ export default function App() {
           <div className="hints-group">
             {selectedGame ? (
               <>
-                <span className="hint-item"><span className="btn-glyph a">A</span> {t.launchHint}</span>
-                <span className="hint-item"><span className="btn-glyph x">X</span> {t.switchProfileHint}</span>
-                <span className="hint-item"><span className="btn-glyph y">Y</span> {t.portOptionsHint}</span>
-                <span className="hint-item"><span className="btn-glyph b">B</span> {t.backHint}</span>
+                <span className="hint-item">{glyph('a')} {t.launchHint}</span>
+                <span className="hint-item">{glyph('x')} {t.switchProfileHint}</span>
+                <span className="hint-item">{glyph('y')} {t.portOptionsHint}</span>
+                <span className="hint-item">{glyph('b')} {t.backHint}</span>
               </>
             ) : (
               <>
-                <span className="hint-item"><span className="btn-glyph a">A</span> {t.selectHint}</span>
-                <span className="hint-item"><span className="btn-glyph x">X</span> {t.searchHint}</span>
-                <span className="hint-item"><span className="btn-glyph y">Y</span> {t.optionsHint}</span>
+                <span className="hint-item">{glyph('a')} {t.selectHint}</span>
+                <span className="hint-item">{glyph('x')} {t.searchHint}</span>
+                <span className="hint-item">{glyph('y')} {t.optionsHint}</span>
                 <span className="hint-item"><span className="btn-glyph bumper">L1 / R1</span> {t.tabsHint}</span>
-                <span className="hint-item"><span className="btn-glyph bumper">SELECT</span> Barra</span>
-                <span className="hint-item"><span className="btn-glyph b">B</span> {t.backHint}</span>
+                <span className="hint-item"><span className="btn-glyph bumper">SELECT</span> {L('Menú', 'Menu')}</span>
+                <span className="hint-item">{glyph('b')} {t.backHint}</span>
               </>
             )}
           </div>
@@ -2176,132 +1742,42 @@ export default function App() {
                 <span>{state.sync.online ? t.deckstopOnline : t.deckstopOffline}</span>
               </>
             ) : (
-              <span style={{ color: 'var(--dim)' }}>Deck Library · {state.library.length} juegos</span>
+              <span style={{ color: 'var(--dim)' }}>{state.library.length} {L('juegos', 'games')}</span>
             )}
           </div>
         </div>
       </footer>
       </div>
 
-      {/* PORT DETAIL MODAL */}
       {selectedPort && (
-        <div className="modal-backdrop" onClick={() => setSelectedPort(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <span className="port-platform-label">
-                <ConsoleIcon platform={selectedPort.platform} size={16} />
-                <span>{selectedPort.platform}</span>
-                {selectedPort.installed_tag && <span>· {selectedPort.installed_tag}</span>}
-              </span>
-              <button type="button" className="console-picker-btn" onClick={() => setSelectedPort(null)}>
-                <X size={14} /> Cerrar
-              </button>
-            </div>
-
-            <div className="modal-hero">
-              <PortCoverThumb
-                title={selectedPort.game_title || selectedPort.name}
-                platform={selectedPort.platform}
-                src={portCoverSrc(selectedPort)}
-              />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
-                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.45rem' }}>
-                  {selectedPort.game_title || selectedPort.name}
-                </h2>
-                <p style={{ margin: 0, color: 'var(--dim)', fontSize: '0.9rem', lineHeight: 1.5 }}>
-                  {selectedPort.note || selectedPort.description || selectedPort.name}
-                </p>
-                <div className="tech-tags">
-                  <span className="tech-tag">{selectedPort.repository}</span>
-                  {(selectedPort.supported_os || ['linux', 'windows']).map((osName) => (
-                    <span key={osName} className="tech-tag">{osName}</span>
-                  ))}
-                  {selectedPort.installed && <span className="tech-tag verified">✓ Instalado</span>}
-                </div>
-              </div>
-            </div>
-
-            {selectedPort.requirements && selectedPort.requirements.length > 0 && (
-              <div className="glass-panel" style={{ padding: '12px 16px', gap: 6 }}>
-                <strong style={{ fontSize: '0.84rem', fontFamily: 'var(--font-display)' }}>Requisitos y archivos originales</strong>
-                {selectedPort.requirements.map((r, idx) => (
-                  <span
-                    key={idx}
-                    style={{
-                      fontSize: '0.82rem',
-                      color: r.ok === true ? '#86efac' : r.ok === false ? '#fbbf24' : 'var(--dim)',
-                      lineHeight: 1.4,
-                    }}
-                  >
-                    {r.ok === true ? '✓' : r.ok === false ? '!' : '•'} {r.text}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {jobs[selectedPort.repository.toLowerCase()] && (
-              <div className="pill-glass" style={{ justifyContent: 'space-between', padding: '10px 14px' }}>
-                <span>{jobs[selectedPort.repository.toLowerCase()].message}</span>
-                <strong>{jobs[selectedPort.repository.toLowerCase()].status}</strong>
-              </div>
-            )}
-
-            <div className="action-row" style={{ justifyContent: 'flex-end' }}>
-              {selectedPort.game_id && (
-                <button
-                  type="button"
-                  className="btn-tactile btn-play-glow"
-                  onClick={() => {
-                    const gid = selectedPort.game_id!;
-                    setSelectedPort(null);
-                    setTab('library');
-                    setSelectedGameId(gid);
-                  }}
-                >
-                  <Play size={16} fill="currentColor" /> Abrir en Biblioteca
-                </button>
-              )}
-              <button
-                type="button"
-                className={selectedPort.installed ? 'btn-tactile' : 'btn-tactile btn-play-glow'}
-                disabled={jobs[selectedPort.repository.toLowerCase()]?.status === 'running'}
-                onClick={() => void handleInstallPort(selectedPort.repository, selectedPort.game_title || selectedPort.name)}
-              >
-                <Download size={16} />
-                {jobs[selectedPort.repository.toLowerCase()]?.status === 'running'
-                  ? 'Instalando…'
-                  : selectedPort.installed
-                    ? 'Reinstalar / Actualizar'
-                    : t.installPort}
-              </button>
-              <button
-                type="button"
-                className="btn-tactile"
-                onClick={() => {
-                  sound.confirmChime();
-                  const repoUrl = selectedPort.repository.startsWith('web/longshot')
-                    ? 'https://git.magicbean.dev/MagicBeanDev/Longshot'
-                    : `https://github.com/${selectedPort.repository}`;
-                  void openExternal(repoUrl);
-                }}
-              >
-                <ExternalLink size={15} /> GitHub
-              </button>
-            </div>
-          </div>
-        </div>
+        <PortPage
+          key={selectedPort.repository}
+          port={selectedPort}
+          job={jobs[selectedPort.repository.toLowerCase()]}
+          version={portVersion}
+          onClose={() => setSelectedPort(null)}
+          onInstall={() => void handleInstallPort(selectedPort.repository, selectedPort.game_title || selectedPort.name)}
+          onPlay={(id) => void playById(id)}
+          onJob={addJob}
+          onTool={openToolFor}
+          onOpenGame={(id) => {
+            setSelectedPort(null);
+            setTab('library');
+            setSelectedGameId(id);
+          }}
+        />
       )}
 
       {/* UPDATE CHANGELOG MODAL */}
       {selectedUpdate && (
         <div className="modal-backdrop" onClick={() => setSelectedUpdate(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" role="dialog" aria-modal="true" aria-label={selectedUpdate.name} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <span className="pill-glass" style={{ padding: '5px 11px', fontSize: '0.78rem' }}>
-                {selectedUpdate.installed || 'Instalado'} <ArrowRight size={12} /> <strong style={{ color: '#4ade80' }}>{selectedUpdate.latest}</strong>
+                {selectedUpdate.installed || t.installedBadge} <ArrowRight size={12} /> <strong style={{ color: '#4ade80' }}>{selectedUpdate.latest}</strong>
               </span>
-              <button type="button" className="console-picker-btn" onClick={() => setSelectedUpdate(null)}>
-                <X size={14} /> Cerrar
+              <button type="button" className="console-picker-btn" data-close onClick={() => setSelectedUpdate(null)}>
+                <X size={14} /> {L('Cerrar', 'Close')}
               </button>
             </div>
 
@@ -2321,10 +1797,10 @@ export default function App() {
 
             <div>
               <strong style={{ display: 'block', marginBottom: 8, fontSize: '0.88rem', fontFamily: 'var(--font-display)' }}>
-                Notas de la versión (Changelog)
+                {L('Cambios de esta versión', 'Changes in this version')}
               </strong>
               <pre className="modal-changelog">
-                {changelogLoading ? 'Cargando changelog completo…' : (updateChangelog || 'Sin notas detalladas publicadas en esta versión.')}
+                {changelogLoading ? L('Cargando…', 'Loading…') : (updateChangelog || L('El proyecto no publicó notas de esta versión.', 'The project published no notes for this version.'))}
               </pre>
             </div>
 
@@ -2337,19 +1813,18 @@ export default function App() {
                   onClick={() => void handleInstallPort(selectedUpdate.repository, selectedUpdate.name)}
                 >
                   <Download size={16} />
-                  {jobs[selectedUpdate.repository.toLowerCase()]?.status === 'running' ? 'Actualizando…' : 'Actualizar ahora'}
+                  {jobs[selectedUpdate.repository.toLowerCase()]?.status === 'running' ? L('Actualizando…', 'Updating…') : L('Actualizar', 'Update')}
                 </button>
-              ) : selectedUpdate.kind === 'wii' ? (
+              ) : selectedUpdate.tool ? (
                 <button
                   type="button"
-                  className="btn-tactile btn-accent-glow"
-                  onClick={async () => {
-                    sound.confirmChime();
-                    await openClassicGtk();
-                    showToast('Abriendo asistente de actualización WiiCompiled…');
+                  className="btn-tactile btn-play-glow"
+                  onClick={() => {
+                    openToolFor({ id: selectedUpdate.tool!, target: '' });
+                    setSelectedUpdate(null);
                   }}
                 >
-                  <Wrench size={15} /> Abrir asistente WiiCompiled
+                  <Download size={16} /> {L('Actualizar', 'Update')}
                 </button>
               ) : null}
               {selectedUpdate.page && (
@@ -2361,12 +1836,16 @@ export default function App() {
                     void openExternal(selectedUpdate.page);
                   }}
                 >
-                  <ExternalLink size={15} /> Ver en GitHub
+                  <ExternalLink size={15} /> {L('Página del proyecto', 'Project page')}
                 </button>
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {openTool && (
+        <ToolDialog key={`${openTool.id}:${openTool.target}`} tool={openTool} jobs={jobs} onJob={addJob} onClose={() => setOpenTool(null)} onResult={(result) => void handleToolResult(result)} />
       )}
 
       {toast && (

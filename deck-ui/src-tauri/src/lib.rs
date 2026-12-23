@@ -98,6 +98,7 @@ fn spawn_python_bridge() -> Option<(BridgeInfo, Child)> {
     let mut cmd = Command::new(python);
     cmd.arg(&app_py)
         .arg("bridge")
+        .arg("--updates")
         .stdout(Stdio::piped())
         .stderr(stderr_cfg);
 

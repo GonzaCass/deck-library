@@ -22,6 +22,11 @@ class UiBridgeAndCatalogTests(unittest.TestCase):
             'tangerineturtle1/nx2navi',
             'itsnotrexed/hookshot',
             'zortos293/xsemu',
+            'unkn0wnali4n/toot-r',
+            'sts78721/wildwinds',
+            'nyx2sw/xc2recomp',
+            'luckyhead11/vicelauncher',
+            'iskuffed/leek-launcher',
         ):
             self.assertIn(expected, repos)
 
@@ -31,7 +36,7 @@ class UiBridgeAndCatalogTests(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parent.parent
         catalog = ui_bridge._load_catalog(root)
         s2 = [c for c in catalog if c.get('platform') == 'Switch 2']
-        self.assertGreaterEqual(len(s2), 20)
+        self.assertGreaterEqual(len(s2), 35)
         self.assertTrue(any(c['repository'].lower() == 'zortos293/xsemu' for c in catalog))
 
     def test_bridge_state_profile_favorite_and_settings(self):
@@ -51,6 +56,19 @@ class UiBridgeAndCatalogTests(unittest.TestCase):
 
             prefs = ui_bridge._save_prefs(store, {'sounds': False, 'language': 'en', 'sound_volume': 0.5})
             self.assertEqual((prefs['sounds'], prefs['language'], prefs['sound_volume']), (False, 'en', 0.5))
+
+    def test_the_language_follows_the_system_until_one_is_chosen(self):
+        import os
+        from unittest.mock import patch
+        clean = {k: '' for k in ('DECK_LIBRARY_LANG', 'LC_ALL', 'LC_MESSAGES', 'LANGUAGE')}
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(pathlib.Path(tmp) / 'store')
+            with patch.dict(os.environ, {**clean, 'LANG': 'en_US.UTF-8'}):
+                self.assertEqual(ui_bridge._load_prefs(store)['language'], 'en')
+            with patch.dict(os.environ, {**clean, 'LANG': 'es_AR.UTF-8'}):
+                self.assertEqual(ui_bridge._load_prefs(store)['language'], 'es')
+                ui_bridge._save_prefs(store, {'language': 'en'})
+                self.assertEqual(ui_bridge._load_prefs(store)['language'], 'en')
 
 
 if __name__ == '__main__':

@@ -62,7 +62,7 @@ MIRROR_CATEGORIES = (
     {
         'id': 'bios',
         'label': 'BIOS locales',
-        'description': 'Tus volcados locales de BIOS verificados. Se ubican directo en ~/Emulation/bios si tenés EmuDeck.',
+        'description': 'Volcados propios de BIOS, verificados. Van directo a ~/Emulation/bios si EmuDeck está instalado.',
         'default_enabled': True,
         'os_policy': 'filter_win_bins',
         'emudeck_key': 'bios',
@@ -511,7 +511,7 @@ def resolve_advanced_destination(root_key: str, subpath: str, store, home: pathl
     """Validate and resolve a custom Advanced Mode target directory safely."""
     roots = allowed_advanced_roots(home)
     if root_key not in roots:
-        raise ValueError('Elegí una ubicación de destino válida en la Steam Deck.')
+        raise ValueError('Elegir una ubicación de destino válida en la Steam Deck.')
     base = roots[root_key]['path'].resolve()
     clean_sub = (subpath or '').strip().strip('/').replace('\\', '/')
     if not clean_sub:
@@ -540,7 +540,7 @@ def preflight_sync_plan(store, request_data: dict, home: pathlib.Path | None = N
     layout.ensure(home)
     items = request_data.get('items')
     if not isinstance(items, list) or not items:
-        raise ValueError('Seleccioná al menos una categoría o carpeta para sincronizar.')
+        raise ValueError('Seleccionar al menos una categoría o carpeta para sincronizar.')
 
     planned_items: list[dict] = []
     by_device: dict[str, dict] = {}
@@ -624,6 +624,42 @@ def preflight_sync_plan(store, request_data: dict, home: pathlib.Path | None = N
     }
 
 
+# Console folders the PC names differently from EmuDeck.
+ROM_FOLDERS = {'gamecube': ('gc',), 'nx2': ('switch2',), '3ds': ('n3ds',), 'n3ds': ('3ds',), 'megadrive': ('genesis',), 'genesis': ('megadrive',),
+               'ps1': ('psx',), 'playstation': ('psx',), 'pce-cd': ('pcenginecd', 'tg-cd'), 'sfc': ('snes',), 'famicom': ('nes',), 'mame': ('arcade',)}
+
+
+def _save_links(saves: pathlib.Path, home: pathlib.Path) -> dict[tuple[str, str], pathlib.Path]:
+    """EmuDeck's own links, saves/<emulator>/<saves|states|...>, to where each emulator really keeps its files."""
+    links: dict[tuple[str, str], pathlib.Path] = {}
+    try:
+        for emulator in saves.iterdir():
+            if not emulator.is_dir() or emulator.is_symlink():
+                continue
+            for link in emulator.iterdir():
+                if link.is_symlink() and link.is_dir():
+                    real = link.resolve()
+                    if real != home and (real.is_relative_to(home) or real.is_relative_to('/run/media')):
+                        links[emulator.name.casefold(), link.name.casefold()] = real
+    except OSError:
+        pass
+    return links
+
+
+def _bundle_place(category: str, parts: list[str], destination: pathlib.Path, links: dict, archive: pathlib.Path) -> tuple[pathlib.Path, list[str]]:
+    """Folder that has to contain a received file, and its path inside it."""
+    if category == 'partidas' and links:
+        if len(parts) > 2 and (parts[0].casefold(), parts[1].casefold()) in links:
+            return links[parts[0].casefold(), parts[1].casefold()], parts[2:]
+        # Saves sorted by console: no emulator reads them from EmuDeck's folder, so they are kept apart as a copy.
+        return archive, parts
+    if category == 'roms' and len(parts) > 1 and not (destination / parts[0]).is_dir():
+        for name in ROM_FOLDERS.get(parts[0].casefold(), ()):
+            if (destination / name).is_dir():
+                return destination, [name, *parts[1:]]
+    return destination, parts
+
+
 def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Path | None = None) -> dict:
     """Stream a sync ZIP bundle, enforcing Space Guard, OS Guard, and conflict policy."""
     home = pathlib.Path(home or pathlib.Path.home()).resolve()
@@ -669,6 +705,10 @@ def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Pa
     skipped_existing = 0
     skipped_os = 0
     written_bytes = 0
+    archived = 0
+    links = _save_links(destination, home) if cat_id == 'partidas' and mode != 'advanced' else {}
+    save_archive = layout.root(home) / 'partidas'
+    backup = store.root / 'sync-backups' / time.strftime('%Y%m%dT%H%M%S')
 
     with tempfile.TemporaryDirectory(dir=stage_parent, prefix='.deck-sync-') as tmp_dir:
         archive = pathlib.Path(tmp_dir) / 'bundle.zip'
@@ -713,8 +753,9 @@ def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Pa
                         skipped_os += 1
                         continue
 
-                    target = destination.joinpath(*parts)
-                    if not target.resolve().parent.is_relative_to(destination.resolve()):
+                    base, inside = _bundle_place(cat_id, parts, destination, links, save_archive)
+                    target = base.joinpath(*inside)
+                    if not target.resolve().parent.is_relative_to(base.resolve()):
                         skipped_os += 1
                         continue
 
@@ -737,6 +778,11 @@ def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Pa
                                 continue
 
                     target.parent.mkdir(parents=True, exist_ok=True)
+                    if cat_id in ('partidas', 'configuraciones') and target.is_file():
+                        # A save is worth more than the space of its previous copy.
+                        kept = backup.joinpath(*parts)
+                        kept.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(target, kept)
                     tmp_file = target.parent / f'.{target.name}.syncpart'
                     try:
                         with zf.open(member) as src_f, tmp_file.open('wb') as dst_f:
@@ -751,6 +797,7 @@ def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Pa
                         except Exception:
                             pass
                         copied += 1
+                        archived += base == save_archive and bool(links)
                         written_bytes += member.file_size
                     finally:
                         tmp_file.unlink(missing_ok=True)
@@ -765,6 +812,8 @@ def receive_sync_bundle(store, meta: dict, length: int, stream, home: pathlib.Pa
         'copied': copied,
         'skippedExisting': skipped_existing,
         'skippedOs': skipped_os,
+        'archived': archived,
+        'backup': str(backup) if backup.is_dir() else '',
         'bytes': written_bytes,
         'freeAfter': after_vol['free_bytes'] if after_vol else 0,
     }
@@ -833,7 +882,7 @@ def import_local_bios(store, source_path: str, home: pathlib.Path | None = None)
             copied += 1
             total_bytes += p.stat().st_size
     else:
-        raise ValueError('Elegí una carpeta o archivo .zip con tus volcados locales de BIOS.')
+        raise ValueError('Elegir una carpeta o un archivo .zip con los volcados propios de BIOS.')
 
     return {
         'ok': True,

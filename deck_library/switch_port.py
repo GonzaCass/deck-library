@@ -22,7 +22,9 @@ def compiled_folder(path,windows=False):
     path=pathlib.Path(path).expanduser()
     # Accept the application data root, extracted/, or a parent of extracted/.
     root=path.parent if path.name=='extracted' else path
-    if not all((root/'extracted'/name).is_file() for name in ('exefs/main','romfs.bin','swgame.dll' if windows else 'swgame.so')):
+    data=root/'extracted';romfs=data/'romfs'
+    # Version 0.4 keeps romfs as a folder; earlier ones packed it in romfs.bin.
+    if not all((data/name).is_file() for name in ('exefs/main','swgame.dll' if windows else 'swgame.so')) or not ((data/'romfs.bin').is_file() or romfs.is_dir() and any(romfs.iterdir())):
         raise ValueError('Elegir la carpeta de Savage Wind con extracted/exefs/main, romfs.bin y el módulo compilado del sistema elegido.')
     return root.resolve()
 
@@ -40,6 +42,14 @@ def set_data(repository,path,store=None):
 
 def prepared(record,home=None,env=None):
     try:compiled_folder(data_root(record,home,env),record.get('runtime')=='proton');return True
+    except (OSError,ValueError,TypeError):return False
+
+def older_build(record,home=None,env=None):
+    """The game was compiled before this version of the port was installed; the port asks to build it again when it opens."""
+    from .ports import folder_for
+    try:
+        built=data_root(record,home,env)/'extracted'/('swgame.dll' if record.get('runtime')=='proton' else 'swgame.so')
+        return built.stat().st_mtime<(folder_for(record,home)/'.deck-library-port.json').stat().st_mtime
     except (OSError,ValueError,TypeError):return False
 
 def launch_environment(entry,env,store,home=None):

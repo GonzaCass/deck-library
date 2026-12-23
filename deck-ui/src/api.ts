@@ -1,6 +1,8 @@
 export interface GameItem {
   id: string;
   name: string;
+  /** The game a port plays, when its own name does not say it. */
+  game_title?: string;
   platform: string;
   kind: string;
   favorite: boolean;
@@ -36,9 +38,12 @@ export interface CatalogPort {
   supported_os?: string[];
   source?: string;
   installed?: boolean;
+  date?: number;
 }
 
 export interface UpdateItem {
+  /** The tool that installs it, when it is not a port of the catalogue. */
+  tool?: string;
   id: string;
   kind: 'app' | 'port' | 'catalog' | 'wii' | string;
   name: string;
@@ -63,7 +68,7 @@ export interface PortDetailData extends CatalogPort {
 export interface PortJob {
   repository: string;
   name: string;
-  status: 'running' | 'done' | 'error';
+  status: 'running' | 'done' | 'needs_files' | 'cancelled' | 'error';
   message: string;
   game_id?: string;
 }
@@ -84,7 +89,8 @@ export interface Preferences {
   sound_volume: number;
   ui_scale: number;
   sidebar_visible?: boolean;
-  nav_layout?: 'sidebar' | 'topbar';
+  start_page?: 'home' | 'library' | 'ports';
+  buttons?: 'xbox' | 'playstation' | 'nintendo';
 }
 
 export interface SyncStatus {
@@ -230,6 +236,48 @@ export interface GameDetailData {
   can_restore: boolean;
   presets: GamePreset[];
   diagnostics: Array<{ ok: boolean; text: string }>;
+  native_ports?: NativePort[];
+}
+
+/** A port of the same game and console as an emulated entry. */
+export interface NativePort {
+  repository: string;
+  name: string;
+  title: string;
+  installed: boolean;
+  working: boolean;
+  game_id: string;
+}
+
+export interface PortFile {
+  path: string;
+  name: string;
+  where: string;
+  match: boolean;
+  exact: boolean;
+  size_gb: number;
+}
+
+export interface PortSetup {
+  repository: string;
+  state: 'not_installed' | 'missing' | 'needs_files' | 'needs_prepare' | 'asks' | 'ready';
+  needs: Array<{ key: string; label: string; ok: boolean | null; text: string }>;
+  candidates: PortFile[];
+  extensions: string[];
+  folder: string;
+  help: string;
+  note?: string;
+  convert: boolean;
+  key: string;
+  game_id: string;
+}
+
+export interface FolderListing {
+  path: string;
+  parent: string;
+  places: Array<{ name: string; path: string }>;
+  folders: Array<{ name: string; path: string }>;
+  files: Array<{ name: string; path: string; size_gb: number }>;
 }
 
 export interface CoverCandidate {
@@ -292,7 +340,7 @@ export async function initBridge(): Promise<BridgeInfo | null> {
 export async function getSystemStatus(): Promise<SystemStatus> {
   const native = await tauriInvoke<SystemStatus>('system_status');
   if (native) return native;
-  return { battery_percent: 84, charging: false, steam_deck: true, os: 'linux' };
+  return { battery_percent: null, charging: false, steam_deck: true, os: 'linux' };
 }
 
 export async function openExternal(url: string): Promise<void> {
@@ -361,11 +409,33 @@ export async function fetchState(): Promise<AppState | null> {
   return request<AppState>('/api/state');
 }
 
-export async function fetchCatalog(platform = 'All', q = ''): Promise<{ total: number; platforms: string[]; items: CatalogPort[] } | null> {
+export type CatalogQuery = { platform?: string; q?: string; show?: 'installed' | ''; sort?: 'new' | 'name' | ''; offset?: number; limit?: number };
+export type CatalogPage = { total: number; platforms: string[]; platform_counts: Record<string, number>; installed_count: number; items: CatalogPort[] };
+
+export async function fetchCatalog(query: CatalogQuery): Promise<CatalogPage | null> {
   const qs = new URLSearchParams();
-  if (platform && platform !== 'All') qs.set('platform', platform);
-  if (q.trim()) qs.set('q', q.trim());
+  Object.entries(query).forEach(([key, value]) => {
+    if (value && value !== 'All') qs.set(key, String(value).trim());
+  });
   return request(`/api/catalog?${qs.toString()}`);
+}
+
+export async function fetchPortSetup(repo: string) {
+  return request<PortSetup>(`/api/port/setup?repo=${encodeURIComponent(repo)}`);
+}
+
+/** Give an installed port one of the player's files; an empty path only prepares it again. */
+export async function usePortFile(repository: string, path: string) {
+  return requestJson<PortJob>('/api/port/use', { method: 'POST', body: JSON.stringify({ repository, path }) });
+}
+
+export async function cancelPort(repository: string) {
+  return request<{ cancelled: boolean }>('/api/port/cancel', { method: 'POST', body: JSON.stringify({ repository }) });
+}
+
+export async function browseFiles(path: string, extensions: string[], hidden = false) {
+  const qs = new URLSearchParams({ path, ext: extensions.join(','), hidden: hidden ? '1' : '' });
+  return requestJson<FolderListing>(`/api/files?${qs.toString()}`);
 }
 
 export async function toggleFavorite(id: string) {
@@ -393,10 +463,10 @@ export async function rescanLibrary() {
   return request<{ added: number; total: number; library: GameItem[] }>('/api/library/scan', { method: 'POST' });
 }
 
-export async function installPort(repository: string) {
-  return request<PortJob>('/api/port/install', {
+export async function installPort(repository: string, game = '') {
+  return requestJson<PortJob>('/api/port/install', {
     method: 'POST',
-    body: JSON.stringify({ repository }),
+    body: JSON.stringify({ repository, game }),
   });
 }
 
@@ -405,21 +475,9 @@ export async function fetchJobs() {
 }
 
 export async function checkUpdatesNow() {
-  return request<{ count: number; items: UpdateItem[] }>('/api/updates/check', { method: 'POST' });
+  return request<{ count: number; items: UpdateItem[]; errors?: string[]; incomplete?: boolean; rate_limited?: boolean }>('/api/updates/check', { method: 'POST' });
 }
 
-export async function openClassicGtk() {
-  const res = await request<{ ui_mode: string; relaunched: boolean }>('/api/ui-mode', {
-    method: 'POST',
-    body: JSON.stringify({ mode: 'legacy', relaunch: true }),
-  });
-  if (res?.relaunched) {
-    window.setTimeout(() => {
-      void tauriInvoke<void>('quit_app');
-    }, 250);
-  }
-  return res;
-}
 
 export async function fetchGameDetail(id: string) {
   return request<GameDetailData>(`/api/game/${encodeURIComponent(id)}/detail`);
@@ -452,6 +510,19 @@ export async function setGameCover(id: string, candidate: CoverCandidate) {
 
 export async function openGameFolder(id: string) {
   return requestJson<{ opened: boolean; folder: string }>(`/api/game/${encodeURIComponent(id)}/open-folder`, { method: 'POST' });
+}
+
+export type LocateInfo = { supported: boolean; problem: string; candidates: string[] };
+
+export async function fetchLocateInfo(id: string) {
+  return request<LocateInfo>(`/api/game/${encodeURIComponent(id)}/locate`);
+}
+
+export async function locateGame(id: string, path: string) {
+  return requestJson<{ id: string; located: boolean; library: GameItem[] }>(
+    `/api/game/${encodeURIComponent(id)}/locate`,
+    { method: 'POST', body: JSON.stringify({ path }) }
+  );
 }
 
 export async function setGameHidden(id: string, hidden: boolean) {
@@ -494,6 +565,10 @@ export async function saveSettings(prefs: Partial<Preferences>) {
   return request<Preferences>('/api/settings', { method: 'POST', body: JSON.stringify(prefs) });
 }
 
+export async function fetchSyncStatus() {
+  return request<SyncStatus>('/api/sync/status');
+}
+
 export async function startPairing() {
   return request<SyncStatus>('/api/sync/pair', { method: 'POST' });
 }
@@ -529,4 +604,47 @@ export async function importLocalBios(source: string) {
     '/api/bios/import',
     { method: 'POST', body: JSON.stringify({ source }) }
   );
+}
+
+// --- Requests and account ---------------------------------------------------------------------
+
+export interface RequestRow {
+  id: string; title: string; state: string; category: string; platform: string; note?: string; details?: string; repository?: string;
+  login?: string; report_id?: string; unread?: boolean; updated?: number | string; replies?: Array<{ state: string; note: string }>;
+}
+export interface CommunityOverview {
+  account: { login: string; admin: boolean };
+  platforms: Array<{ id: string; label: string }>;
+  categories: Array<{ id: string; label: string }>;
+  states: Array<{ id: string; label: string }>;
+  mine: RequestRow[]; unread: number; inbox: RequestRow[]; pending: number; error: string;
+}
+export const fetchCommunity = () => request<CommunityOverview>('/api/community');
+export function community<T>(action: string, body: object = {}) {
+  return requestJson<T>(`/api/community/${action}`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+// --- Tools: every function that needs a form ------------------------------------------------------
+
+export type FormValue = string | number | boolean | string[];
+export interface ToolAction { id: string; label: string; tone?: string; job?: boolean; confirm?: string; disabled?: boolean }
+export interface ToolCard { id: string; scope: string; group: string; label: string; text: string; tone: string }
+export interface ToolField {
+  type: string; key?: string; label?: string; value?: FormValue; hint?: string; text?: string; tone?: string; content?: string; url?: string;
+  options?: Array<{ id: string; label: string; note?: string }>; refresh?: boolean; extensions?: string[]; min?: number; max?: number; step?: number | 'any';
+  rows?: Array<{ title: string; note: string; detail: string; ok: boolean | null; actions: ToolAction[] }>;
+  images?: Array<{ id: string; thumb: string; label: string }>;
+}
+export interface ToolForm extends ToolCard { target: string; intro: string; fields: ToolField[]; actions: ToolAction[] }
+export interface ToolResult {
+  job: PortJob | null; message: string; close?: boolean; gone?: boolean; open_game?: string; open_port?: string; values?: Record<string, FormValue>;
+}
+export function fetchTools(scope: string, id = '') {
+  return request<{ tools: ToolCard[] }>(`/api/tools?${new URLSearchParams({ scope, id }).toString()}`);
+}
+export function openToolForm(tool: string, target: string, values?: Record<string, FormValue>) {
+  return requestJson<ToolForm>('/api/tool/form', { method: 'POST', body: JSON.stringify({ tool, target, values }) });
+}
+export function runTool(tool: string, target: string, action: string, values: Record<string, FormValue>, job: boolean) {
+  return requestJson<ToolResult>('/api/tool/run', { method: 'POST', body: JSON.stringify({ tool, target, action, values, job }) });
 }

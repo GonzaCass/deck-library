@@ -398,7 +398,7 @@ class InputMixin:
             if self.game_tab==name:self.game_section_controls[name].grab_focus()
             return True
         if action in ('previous_tab','next_tab') and window is self:
-            names=list(self.primary_nav);tab={'home':'Inicio','library':'Biblioteca','detail':{'home':'Inicio'}.get(getattr(self,'detail_origin','library'),'Biblioteca'),'catalog':'Ports','updates':'Actualizaciones','pending':'Actualizaciones','requests':'Solicitudes','tools':'Herramientas','account':'Ajustes','settings':'Ajustes'}.get(self.pages.get_visible_child_name(),'Ajustes');active=names.index(tab) if tab in names else 0;self.nav_buttons[names[(active+(-1 if action=='previous_tab' else 1))%len(names)]].clicked();return True
+            names=list(self.primary_nav);tab={'home':'Inicio','library':'Biblioteca','detail':{'home':'Inicio'}.get(getattr(self,'detail_origin','library'),'Biblioteca'),'catalog':'Ports','sync':'Sincronización','updates':'Actualizaciones','pending':'Actualizaciones','requests':'Solicitudes','tools':'Herramientas','account':'Ajustes','settings':'Ajustes'}.get(self.pages.get_visible_child_name(),'Ajustes');active=names.index(tab) if tab in names else 0;self.nav_buttons[names[(active+(-1 if action=='previous_tab' else 1))%len(names)]].clicked();return True
         if action in ('options','menu') and window is self and not workflow:
             if popover:return True
             return self.controller_options(action)

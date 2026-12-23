@@ -1,0 +1,233 @@
+import { test, expect, type Page } from '@playwright/test';
+import { startBridge, type Bridge } from './bridge';
+
+const SECTIONS = ['Inicio', 'Mis juegos', 'Conseguir ports', 'Actualizaciones', 'Pasar desde la PC', 'Solicitudes', 'Ajustes'];
+const ADVANCED = ['Emuladores', 'EmuDeck / ES-DE', 'BIOS y partidas', 'Herramientas'];
+
+let bridge: Bridge;
+const problems: string[] = [];
+
+test.beforeAll(async () => { bridge = await startBridge(); });
+test.afterAll(() => bridge?.stop());
+
+async function open(page: Page) {
+  problems.length = 0;
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) problems.push(`console: ${message.text()}`);
+  });
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    // A missing cover answers 404 and the card shows its monogram instead; anything else failing is a problem.
+    const missingCover = response.status() === 404 && (url.pathname === '/api/port-art' || url.pathname === '/api/art');
+    if (response.status() >= 400 && !missingCover) problems.push(`http ${response.status()}: ${url.pathname}`);
+  });
+  await page.goto(bridge.url);
+  await expect(page.getByRole('complementary', { name: 'Secciones de Deck Library' })).toBeVisible();
+}
+
+const nav = (page: Page) => page.getByRole('complementary', { name: 'Secciones de Deck Library' }).locator('nav');
+async function section(page: Page, name: string) {
+  await nav(page).getByRole('button').filter({ has: page.getByText(name, { exact: true }) }).click();
+  await page.waitForTimeout(400);
+}
+async function api(path: string, body?: object) {
+  const response = await fetch(`http://127.0.0.1:${bridge.port}${path}`, {
+    method: body ? 'POST' : 'GET', headers: { 'X-Deck-Token': bridge.token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return response.json();
+}
+
+test('every section opens, fits 1280×800 and raises no errors', async ({ page }) => {
+  await open(page);
+  const check = async (name: string, file: string) => {
+    await expect(page.locator('main'), name).not.toBeEmpty();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `${name} must not scroll sideways`).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `e2e/results/${file}.png` });
+  };
+  await expect(nav(page).getByRole('button')).toHaveCount(SECTIONS.length);
+  for (const [i, name] of SECTIONS.entries()) {
+    await section(page, name);
+    await check(name, `section-${i}`);
+  }
+  for (const [i, name] of ADVANCED.entries()) {
+    await section(page, 'Ajustes');
+    await page.locator('.advanced-grid').getByRole('button', { name }).click();
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+    await check(name, `advanced-${i}`);
+  }
+  expect(problems).toEqual([]);
+});
+
+test('library filters, search and the game page', async ({ page }) => {
+  await open(page);
+  await section(page, 'Mis juegos');
+  const cards = page.locator('main .game-card');
+  const all = await cards.count();
+  expect(all).toBeGreaterThan(0);
+  const kinds = page.getByRole('group', { name: 'Qué juegos mostrar' });
+  await kinds.getByRole('button', { name: 'Favoritos' }).click();
+  expect(await cards.count()).toBeLessThan(all);
+  await kinds.getByRole('button', { name: 'Todos' }).click();
+  await page.getByPlaceholder('Buscar juegos y ports…').fill('Mario Kart');
+  await expect(cards.filter({ hasText: 'Mario Kart World' })).toHaveCount(1);
+  await expect(cards.filter({ hasText: 'Donkey Kong Bananza' })).toHaveCount(0);
+  await page.getByPlaceholder('Buscar juegos y ports…').fill('');
+  await cards.filter({ hasText: 'Donkey Kong Bananza' }).first().click();
+  await expect(page.getByRole('button', { name: 'Jugar', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: /Steam/ })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('a search from Home finds games and ports that can be installed', async ({ page }) => {
+  await open(page);
+  await page.getByPlaceholder('Buscar juegos y ports…').fill('breath of the wild');
+  await expect(page.getByRole('heading', { name: 'Ports para instalar' })).toBeVisible();
+  await expect(page.locator('.port-card-button').first()).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('favourites and settings are saved through the bridge', async ({ page }) => {
+  await open(page);
+  const before = await api('/api/state');
+  const first = (before.library ?? before.games)[0];
+  await api(`/api/game/${first.id}/favorite`, {});
+  const after = await api('/api/state');
+  expect((after.library ?? after.games)[0].favorite).toBe(!first.favorite);
+  await section(page, 'Ajustes');
+  await expect(page.locator('main')).toContainText('Idioma');
+  expect(problems).toEqual([]);
+});
+
+test('everything can be reached with the controller', async ({ page }) => {
+  await open(page);
+  const active = () => nav(page).locator('button[aria-current="page"]').innerText();
+  await page.keyboard.press('e');
+  expect(await active()).toContain('Mis juegos');
+  await page.keyboard.press('e');
+  expect(await active()).toContain('Conseguir ports');
+  await expect(page.locator('.port-card-button').first()).toBeVisible();
+  // From the filters down to a port, open it, and back out with B.
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press('ArrowDown');
+    if (await page.evaluate(() => document.activeElement?.classList.contains('port-card-button'))) break;
+  }
+  expect(await page.evaluate(() => document.activeElement?.className)).toContain('port-card-button');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Instalar', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role=dialog]')))).toBe(true);
+  await page.screenshot({ path: 'e2e/results/port-page.png' });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  expect(await active()).toContain('Inicio');
+  expect(problems).toEqual([]);
+});
+
+test('ports: newest first, installed, console and more pages', async ({ page }) => {
+  await open(page);
+  await section(page, 'Conseguir ports');
+  const cards = page.locator('.port-card-button');
+  await expect(cards).toHaveCount(60);
+  await expect(page.getByRole('button', { name: 'Novedades' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards.first()).toContainText('Nuevo');
+  await page.getByRole('button', { name: /Mostrar más/ }).click();
+  await expect(cards).toHaveCount(120);
+  await page.getByRole('button', { name: /Todas las consolas/ }).first().click();
+  await page.getByRole('listbox').getByRole('button', { name: /^Switch 2/ }).click();
+  await expect(cards.first().locator('.port-platform-label')).toContainText('Switch 2');
+  await page.getByRole('button', { name: 'Quitar filtros' }).click();
+  await expect(cards).toHaveCount(60);
+  await page.getByRole('button', { name: /^Instalados/ }).click();
+  await expect(page.locator('main')).toContainText(/Instalado|Todavía no hay ports/);
+  expect(problems).toEqual([]);
+});
+
+test('English has no Spanish left in the main sections', async ({ page }) => {
+  await api('/api/settings', { language: 'en' });
+  try {
+    await page.goto(bridge.url);
+    const side = page.getByRole('complementary', { name: 'Deck Library sections' }).locator('nav');
+    for (const name of ['Home', 'My games', 'Get ports', 'Updates', 'Send from PC', 'Requests', 'Settings']) {
+      await side.getByRole('button', { name }).click();
+      await page.waitForTimeout(400);
+      const text = await page.locator('.deck-shell').innerText();
+      expect(text, name).not.toMatch(/\b(?:juegos|carpeta|archivos|elegir|buscar|todos|libres|guardar|partidas|código)\b/i);
+    }
+  } finally {
+    await api('/api/settings', { language: 'es' });
+  }
+});
+
+test('the menu folds to its icons, still works and is remembered', async ({ page }) => {
+  await open(page);
+  const width = () => page.getByRole('complementary', { name: 'Secciones de Deck Library' }).evaluate((e) => e.getBoundingClientRect().width);
+  const wide = await width();
+  await page.getByRole('button', { name: 'Plegar el menú' }).click();
+  await expect.poll(width).toBeLessThan(90);
+  expect(wide).toBeGreaterThan(180);
+  try {
+    await nav(page).getByRole('button', { name: 'Solicitudes' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Solicitudes' })).toBeVisible();
+    await page.screenshot({ path: 'e2e/results/folded.png' });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Desplegar el menú' })).toBeVisible();
+  } finally {
+    await api('/api/settings', { sidebar_visible: true });
+  }
+  expect(problems).toEqual([]);
+});
+
+test('requests: what is missing is said before sending, and signing in is offered', async ({ page }) => {
+  await open(page);
+  await section(page, 'Solicitudes');
+  await expect(page.locator('.request-form')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Iniciar sesión/ }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /Recibidas/ })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('every tool opens a form that fits the window', async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await section(page, 'Ajustes');
+  await page.locator('.advanced-grid').getByRole('button', { name: 'Herramientas' }).click();
+  const cards = page.locator('.tool-cards button');
+  await expect(cards.first()).toBeVisible();
+  const total = await cards.count();
+  expect(total).toBeGreaterThan(12);
+  for (let i = 0; i < total; i += 1) {
+    const name = await cards.nth(i).locator('strong').innerText();
+    await cards.nth(i).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('.tool-body > *').first(), name).toBeVisible({ timeout: 15_000 });
+    expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth), name).toBeLessThanOrEqual(1);
+    if (i < 3) await page.screenshot({ path: `e2e/results/tool-${i}.png` });
+    await page.keyboard.press('Escape');
+    await expect(dialog, name).toHaveCount(0);
+  }
+  expect(problems).toEqual([]);
+});
+
+test('names are shown whole', async ({ page }) => {
+  await open(page);
+  const cut = (selector: string) => page.locator(selector).evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 2).map((e) => e.textContent));
+  await section(page, 'Conseguir ports');
+  await expect(page.locator('.port-card-title').first()).toBeVisible();
+  expect(await cut('.port-card-title, .port-card-name')).toEqual([]);
+  await section(page, 'Mis juegos');
+  expect(await cut('.card-meta strong')).toEqual([]);
+  const overlaps = await page.locator('.game-card').evaluateAll((cards) => cards.filter((card) => {
+    const boxes = [...card.querySelectorAll('.card-meta > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    return boxes.some((a, i) => boxes.slice(i + 1).some((b) => a.bottom - b.top > 1 && b.bottom - a.top > 1 && a.right - b.left > 1 && b.right - a.left > 1));
+  }).map((card) => card.textContent));
+  expect(overlaps).toEqual([]);
+  expect(problems).toEqual([]);
+});

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install only Deck Library's own code/menu shortcut, never user games or Steam data."""
-import argparse,pathlib,shlex,shutil,subprocess,sys
+import argparse,pathlib,shlex,shutil,subprocess,sys,tarfile
 if sys.version_info<(3,11):raise SystemExit('Deck Library requiere Python 3.11 o posterior (incluye tomllib).')
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--destination',type=pathlib.Path,default=pathlib.Path.home()/'Applications/DeckLibrary')
@@ -8,6 +8,20 @@ p.add_argument('--desktop',action='store_true')
 a=p.parse_args();source=pathlib.Path(__file__).resolve().parent;dest=a.destination.expanduser().resolve()
 # Keep runtime data outside the installation so updates preserve the user's library.
 dest.mkdir(parents=True,exist_ok=True)
+def install_window(archive):
+ """Unpack the compiled window next to the current one and swap them, so a failure leaves the installed one working."""
+ new,old=dest/'.appdir.new',dest/'.appdir.old'
+ for leftover in (new,old):shutil.rmtree(leftover,ignore_errors=True)
+ if shutil.disk_usage(dest).free<600*1024*1024:raise SystemExit('Hacen falta 600 MB libres para instalar Deck Library. / Deck Library needs 600 MB of free space to install.')
+ try:
+  with tarfile.open(archive,'r:xz') as packed:packed.extractall(new,filter='data')
+  if not (new/'appdir/AppRun').is_file():raise SystemExit('El paquete no contiene la ventana de Deck Library. / The package does not contain the Deck Library window.')
+  if (dest/'appdir').exists():(dest/'appdir').rename(old)
+  (new/'appdir').rename(dest/'appdir')
+ finally:
+  if old.exists() and not (dest/'appdir').exists():old.rename(dest/'appdir')
+  for leftover in (new,old):shutil.rmtree(leftover,ignore_errors=True)
+if (source/'window.tar.xz').is_file():install_window(source/'window.tar.xz')
 # Release archives carry a zero modification time. Python trusts a compiled cache whose source time and size match, so files are
 # copied with the current time and old caches are removed; otherwise a same-length edit (a version number) would keep running the old code.
 for name in ('app.py','launch.sh','README.md','LEEME.md','LICENSE'):

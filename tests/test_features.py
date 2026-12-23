@@ -540,6 +540,22 @@ class ConfigureTests(PortCatalogTests):
         record=self.ports.configure('web/x',self.store,self.games(cue),lambda _:None,home,run=run)
         self.assertIn('--headless',calls[0]);self.assertEqual(record['args'],['--disc',str(cue),'--fullscreen','1']);calls.clear()
         self.ports.configure('web/x',self.store,self.games(cue),lambda _:None,home,run=run);self.assertEqual(calls,[])
+    def test_openpete_finishes_when_the_module_lands_in_the_player_data_or_the_game_already_runs(self):
+        home=self.root/'home';cue,_=self.make_disc(home);self.installed(home,'openpete',exe='squashfs-root/AppRun',sandbox=True,folder='OpenPete')
+        shared=home/'.local/share/openpete/modules/spyro-1/modules/x/spyro1-recomp.so';stops=[]
+        def builds(command,cwd=None,progress=None,until=None):
+            stops.append(until());shared.parent.mkdir(parents=True);shared.write_bytes(b'so');stops.append(until());return 0
+        self.assertTrue(self.ports.configure('web/x',self.store,self.games(cue),lambda _:None,home,run=builds)['configured']);self.assertEqual(stops,[False,True])
+        shared.unlink();stops.clear()
+        def plays(command,cwd=None,progress=None,until=None):
+            stops.append(until());progress(' 32.9 [info ] loop: frame=129');stops.append(until());return 0
+        self.assertTrue(self.ports.configure('web/x',self.store,self.games(cue),lambda _:None,home,run=plays)['configured']);self.assertEqual(stops,[False,True])
+    def test_a_preparation_can_be_cancelled(self):
+        import threading
+        home=self.root/'home';cue,_=self.make_disc(home);self.installed(home,'openpete',exe='squashfs-root/AppRun',sandbox=True,folder='OpenPete');cancel=threading.Event()
+        def run(command,cwd=None,progress=None,until=None):
+            self.assertFalse(until());cancel.set();self.assertTrue(until());return 0
+        with self.assertRaises(self.ports.Cancelled):self.ports.configure('web/x',self.store,self.games(cue),lambda _:None,home,run=run,cancel=cancel)
     def test_kit_runs_verify_generate_rebuild_in_order_and_stores_the_bios(self):
         home=self.root/'home';cue,_=self.make_disc(home,'Spider-Man (USA)',serial='SLUS_008.75');bios=home/'Emulation/bios';bios.mkdir(parents=True);data=b'B'*524288;(bios/'x.bin').write_bytes(data)
         extra={'bios':{'name':'b','sha256':[hashlib.sha256(data).hexdigest()]}};self.installed(home,'kit',exe='Spider_Man_Recompiled',sandbox=True,folder='Kit',extra=extra);calls=[]
@@ -597,6 +613,27 @@ class InstallerCacheTests(unittest.TestCase):
         package('0.5.1');install();self.assertEqual(running(),'0.5.1')
         icon=home/'.local/share/icons/hicolor/scalable/apps/deck-library.svg';self.assertTrue(icon.is_file());self.assertGreater(icon.stat().st_mtime,1e9)
         import shutil;shutil.rmtree(root)
+
+class InstallerWindowTests(unittest.TestCase):
+    def test_the_compiled_window_is_replaced_whole_and_a_bad_package_keeps_the_installed_one(self):
+        import io,os,shutil,subprocess,sys,tarfile
+        root=pathlib.Path(tempfile.mkdtemp());self.addCleanup(shutil.rmtree,root,True);home=root/'home';home.mkdir();source=root/'pkg';dest=root/'dest'
+        for d in ('deck_library','assets','docs','presets'):(source/d).mkdir(parents=True)
+        for f in ('app.py','launch.sh','README.md','LEEME.md','LICENSE','assets/icon.svg'):(source/f).write_text('x')
+        shutil.copy(pathlib.Path(__file__).resolve().parent.parent/'install.py',source/'install.py')
+        def window(files):
+            with tarfile.open(source/'window.tar.xz','w:xz') as archive:
+                for name,text in files.items():
+                    info=tarfile.TarInfo('appdir/'+name)
+                    if text is None:info.type=tarfile.SYMTYPE;info.linkname='AppRun';archive.addfile(info)
+                    else:info.size=len(text);info.mode=0o755;archive.addfile(info,io.BytesIO(text))
+        def install():return subprocess.run([sys.executable,str(source/'install.py'),'--destination',str(dest)],env={**os.environ,'HOME':str(home)},capture_output=True,text=True)
+        (dest/'appdir').mkdir(parents=True);(dest/'appdir/AppRun').write_text('old');(dest/'appdir/stale.so').write_text('old')
+        window({'AppRun':b'new','link.so':None});result=install();self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual((dest/'appdir/AppRun').read_text(),'new');self.assertTrue(os.access(dest/'appdir/AppRun',os.X_OK));self.assertTrue((dest/'appdir/link.so').is_symlink());self.assertFalse((dest/'appdir/stale.so').exists())
+        window({'other':b'x'});self.assertNotEqual(install().returncode,0);self.assertEqual((dest/'appdir/AppRun').read_text(),'new')
+        (source/'window.tar.xz').write_bytes(b'broken');self.assertNotEqual(install().returncode,0);self.assertEqual((dest/'appdir/AppRun').read_text(),'new')
+        self.assertEqual([p.name for p in dest.glob('.appdir*')],[])
 
 class KitControllerTests(PortCatalogTests):
     def kit_folder(self,game_toml,build_toml=None):

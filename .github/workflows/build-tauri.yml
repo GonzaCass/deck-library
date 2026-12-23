@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-steamos:
     runs-on: ubuntu-22.04
@@ -26,17 +29,21 @@ jobs:
       - name: Install frontend dependencies and build
         working-directory: deck-ui
         run: |
-          npm install
+          npm ci
           npm run build
 
-      - name: Build Rust + Tauri v2 AppImage & deb
+      - name: Build the window
         working-directory: deck-ui
-        run: npx tauri build --bundles appimage,deb
+        run: npx tauri build --bundles appimage
 
-      - name: Upload SteamOS artifacts
-        uses: actions/upload-artifact@v4
+      - name: Build the release package
+        run: |
+          python3 tools/pack_window.py "deck-ui/src-tauri/target/release/bundle/appimage/Deck Library.AppDir" "$RUNNER_TEMP/window.tar.xz"
+          python3 tools/build_release.py --window "$RUNNER_TEMP/window.tar.xz"
+          mkdir release && mv ../DeckLibrary-*.tar.gz* release/
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: deck-library-steamos-x86_64
-          path: |
-            deck-ui/src-tauri/target/release/bundle/appimage/*.AppImage
-            deck-ui/src-tauri/target/release/bundle/deb/*.deb
+          name: deck-library-release
+          path: release/
+          compression-level: 0

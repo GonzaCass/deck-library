@@ -21,6 +21,9 @@ def collect(root=ROOT):
         tree=ast.parse(path.read_text());docstrings=set()
         for node in ast.walk(tree):
             if isinstance(node,(ast.Module,ast.ClassDef,ast.FunctionDef,ast.AsyncFunctionDef)) and node.body and isinstance(node.body[0],ast.Expr) and isinstance(getattr(node.body[0],'value',None),ast.Constant):docstrings.add(id(node.body[0].value))
+        # Regular expressions are read by the program, never by a person.
+        for node in ast.walk(tree):
+            if isinstance(node,ast.Call) and node.args and getattr(getattr(node.func,'value',None),'id','')=='re':docstrings.update(id(part) for part in ast.walk(node.args[0]))
         for node in ast.walk(tree):
             where=f'{path.name}:{getattr(node,"lineno",0)}'
             if isinstance(node,ast.Constant) and isinstance(node.value,str) and id(node) not in docstrings:

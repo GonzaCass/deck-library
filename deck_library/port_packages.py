@@ -1,5 +1,5 @@
 """Release package families. Catalog metadata never supplies executable install commands."""
-import pathlib,re,shutil,sys
+import json,os,pathlib,re,shutil,sys
 
 ARCHIVES=('.zip','.7z','.rar','.tar.gz','.tgz','.tar.xz','.tar.bz2','.tbz2','.tar.zst','.tar')
 SAVES=('UserData','userdata','saves','Saves','savegames','SaveGames','savedata','hdd','user')
@@ -118,6 +118,38 @@ def rank_executables(folder,names=(),kind='windows',limit=6):
     ranked=sorted(found,key=lambda path:(-executable_score(path,root,names),len(path.relative_to(root).parts),path.as_posix()))
     return ranked[:limit]
 
+SAVE_FILES=re.compile(r'\.(?:sav|srm|sra|sram|eep|fla|mpk|mcd|mcr|gci|randomizer|state\d*|ss\d)$|^(?:save|slot|state)[\w-]*\.(?:bin|dat)$',re.I)
+SETTINGS=re.compile(r'(?:config|settings|options|input|controls|keybinds?|prefs|preferences|imgui)[\w-]*\.(?:json|ini|cfg|toml)$|\.ini$',re.I)
+PROGRAM_FILES=re.compile(r'\.(?:exe|dll|so(?:\.\d+)*|appimage|sh|bat|py|log|md|pdb|o|a|lock|tmp)$',re.I)
+NOT_THE_PLAYERS={'assets','assets_src','build','cache','generated','licenses','node_modules','squashfs-root','src','source','third_party'}
+LOOSE_LIMIT=64<<20
+
+def loose_files(old,new):
+    """Saves and settings a port writes beside its own program, where no saves folder gives them away.
+
+    A file is the player's when it looks like a save, or when it sits next to the program and was written after the installation.
+    Whatever the new version already brings is only replaced by something the player changed."""
+    from .ports import is_elf
+    old=pathlib.Path(old);new=pathlib.Path(new);receipt=old/'.deck-library-port.json'
+    installed=receipt.stat().st_mtime if receipt.is_file() else float('inf');found=[]
+    # Files carried over by earlier updates keep their old dates, so the receipt remembers them.
+    try:kept=set(json.loads(receipt.read_text(encoding='utf-8')).get('kept') or ())
+    except (OSError,ValueError,AttributeError,TypeError):kept=set()
+    for directory,folders,names in os.walk(old):
+        here=pathlib.Path(directory);depth=len(here.relative_to(old).parts)
+        folders[:]=[] if depth>=3 else [n for n in folders if n.lower() not in NOT_THE_PLAYERS and not n.lower().startswith(('build','.')) and not (here/n).is_symlink()]
+        for name in names:
+            path=here/name
+            if path.is_symlink() or not path.is_file() or name==receipt.name or PROGRAM_FILES.search(name):continue
+            info=path.stat();changed=info.st_mtime>installed+1 or path.relative_to(old).as_posix() in kept;brought=(new/path.relative_to(old)).exists()
+            if info.st_size>LOOSE_LIMIT:continue
+            if SAVE_FILES.search(name):wanted=changed or not brought
+            elif depth:continue
+            elif SETTINGS.search(name):wanted=changed or not brought
+            else:wanted=changed and not brought and not is_elf(path)
+            if wanted:found.append(path.relative_to(old))
+    return found
+
 def preserve_saves(old,new,cancel=None,extra=(),exclude=()):
     from .ports import check_cancel
     for name in dict.fromkeys((*SAVES,*extra)):
@@ -135,3 +167,9 @@ def preserve_saves(old,new,cancel=None,extra=(),exclude=()):
         def ignore(directory,names):
             return [n for n in names if (pathlib.Path(directory)/n).relative_to(old).as_posix() in exclude]
         shutil.copytree(source,target,dirs_exist_ok=True,ignore=ignore)
+    kept=[]
+    for relative in loose_files(old,new):
+        check_cancel(cancel);target=new/relative
+        if relative.as_posix() in exclude or target.is_dir():continue
+        target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(old/relative,target);kept.append(relative.as_posix())
+    return kept

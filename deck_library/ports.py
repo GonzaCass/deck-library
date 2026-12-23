@@ -127,6 +127,50 @@ BUILTIN+=[
  {'name':'Xenoblade Chronicles 2 (NS2)','repository':'weile10000/xc2-ns2-recomp','folderName':'Xenoblade2-NS2','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 2','game_title':'Xenoblade Chronicles 2','supported_os':['linux','windows'],
   'original_data':{'kind':'nup','destination':'game'},
   'note':'Recompilación estática de Xenoblade Chronicles 2 (Switch 2 Edition). Requiere copia propia.'},
+ {'name':'Xenoblade Chronicles 3 (xc3-ns2-recomp)','repository':'MorpheusCode117/xc3-ns2-recomp','added_at':1797940800,'folderName':'Xenoblade3-NS2Recomp','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 3','game_title':'Xenoblade Chronicles 3','supported_os':['windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación estática de Xenoblade Chronicles 3 (Switch 2 Edition) para Windows con Vulkan (en la Deck, con Proton). Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles 3 (XC3-PC-PORT)','repository':'leitoga/XC3-PC-PORT','added_at':1797940800,'folderName':'Xenoblade3-PCPort','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 3','game_title':'Xenoblade Chronicles 3','supported_os':['linux'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Herramientas de port nativo para Linux de Xenoblade Chronicles 3 (Switch 2 Edition), en AppImage. Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles: Definitive Edition (xc1de-ns2-recomp)','repository':'MorpheusCode117/xc1de-ns2-recomp','added_at':1797940800,'folderName':'Xenoblade1DE-NS2Recomp','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles: Definitive Edition','game_title':'Xenoblade Chronicles: Definitive Edition','supported_os':['windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación estática de Xenoblade Chronicles: Definitive Edition (Switch 2 Edition) para Windows con Vulkan (en la Deck, con Proton). Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles: Definitive Edition (XC1-PC-PORT)','repository':'leitoga/XC1-PC-PORT','added_at':1797940800,'folderName':'Xenoblade1DE-PCPort','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles: Definitive Edition','game_title':'Xenoblade Chronicles: Definitive Edition','supported_os':['linux'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Herramientas de port nativo para Linux de Xenoblade Chronicles: Definitive Edition (Switch 2 Edition), en AppImage. Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles 2 (XC2Recomp)','repository':'nyx2sw/XC2Recomp','added_at':1797940800,'folderName':'Xenoblade2-XC2Recomp','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 2','game_title':'Xenoblade Chronicles 2','supported_os':['linux', 'windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Port comunitario de Xenoblade Chronicles 2 (Switch 2 Edition) para Linux y Windows, con ajustes de PC. Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles 2 (xc2-ns2-recomp, NVN-HLE)','repository':'Duck912/xc2-ns2-recomp','added_at':1797940800,'folderName':'Xenoblade2-NS2Recomp-NVNHLE','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 2','game_title':'Xenoblade Chronicles 2','supported_os':['windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación estática de Xenoblade Chronicles 2 (Switch 2 Edition) para Windows con NVN-HLE (en la Deck, con Proton). Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles 2 (XC2-PC-PORT)','repository':'leitoga/XC2-PC-PORT','added_at':1797940800,'folderName':'Xenoblade2-PCPort','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles 2','game_title':'Xenoblade Chronicles 2','supported_os':['linux'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Herramientas de port nativo para Linux de Xenoblade Chronicles 2 (Switch 2 Edition), en AppImage. Requiere volcado propio.'},
+ {'name':'Xenoblade Chronicles X: Definitive Edition (XCX-PC-PORT)','repository':'leitoga/XCX-PC-PORT','added_at':1797940800,'folderName':'XenobladeXDE-PCPort','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles X: Definitive Edition','game_title':'Xenoblade Chronicles X: Definitive Edition','supported_os':['linux'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Herramientas de port nativo para Linux de Xenoblade Chronicles X: Definitive Edition (Switch 2 Edition), en AppImage. Requiere volcado propio.'},
+ {'name':'Lanzador de recompilaciones de Xenoblade (UNBURGER)','repository':'rsc-pl/UNBURGER-Xenoblade-Recomp-Launcher','added_at':1797940800,'folderName':'Xenoblade-Recomp-Launcher','category':'Nintendo Switch 2','cover_title':'Xenoblade Chronicles','game_title':'Xenoblade Chronicles','supported_os':['linux'],
+  'note':'Lanzador nativo para Linux de las recompilaciones de Xenoblade (varios juegos de Switch 2 Edition): recompila, prepara shaders y aplica mejoras gráficas. Requiere volcados propios.'},
+ {'name':'The Legend of Zelda: Ocarina of Time (TOoT-R)','repository':'Unkn0wnAli4n/TOoT-R','added_at':1797940800,'folderName':'OcarinaOfTime-TOoTR','category':'Nintendo Switch 2','cover_title':'The Legend of Zelda: Ocarina of Time','game_title':'The Legend of Zelda: Ocarina of Time','supported_os':['linux', 'windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Port nativo de Ocarina of Time (Switch 2) por recompilación estática, con instalador para Linux y Windows; su proyecto indica soporte para Steam Deck. Se arma con el juego propio.'},
+ {'name':'The Legend of Zelda: Ocarina of Time (NX2navi, fork)','repository':'ZuanCrisp/NX2Navi-Zelda-OOT-Port','added_at':1797940800,'folderName':'OcarinaOfTime-NX2naviFork','category':'Nintendo Switch 2','cover_title':'The Legend of Zelda: Ocarina of Time','game_title':'The Legend of Zelda: Ocarina of Time','supported_os':['windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Variante comunitaria de NX2navi (Ocarina of Time de Switch 2, versión 1.1.1) para Windows (en la Deck, con Proton). Requiere volcado propio.'},
+ {'name':'Orbitals (Starfall)','repository':'asomimlrxd/Starfall','added_at':1797940800,'folderName':'Orbitals-Starfall','category':'Nintendo Switch 2','cover_title':'Orbitals','game_title':'Orbitals','supported_os':['linux', 'windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Fork de Liftoff, el port nativo para PC de Orbitals (Switch 2) por recompilación estática. Requiere copia propia; no incluye archivos del juego.'},
+ {'name':'The Legend of Zelda: Breath of the Wild (WildWinds)','repository':'STS78721/WildWinds','added_at':1797940800,'folderName':'BreathOfTheWild-WildWinds','category':'Nintendo Switch 2','cover_title':'The Legend of Zelda: Breath of the Wild','game_title':'The Legend of Zelda: Breath of the Wild','supported_os':['linux', 'windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación estática de Breath of the Wild (Switch 2 Edition, v1.9.0) con Vulkan 1.3, en AppImage para Linux y versión para Windows; su proyecto menciona Steam Deck. Requiere volcado propio.'},
+ {'name':'Mario Tennis Fever (mtf-recomp)','repository':'AngeloAscheri/mario-tennis-fever-recomp','added_at':1797940800,'folderName':'MarioTennisFever-Recomp','category':'Nintendo Switch 2','cover_title':'Mario Tennis Fever','game_title':'Mario Tennis Fever','supported_os':['linux'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Recompilación estática de Mario Tennis Fever (Switch 2) a programa nativo, en AppImage para Linux. Requiere volcado propio.'},
+ {'name':'Star Fox (Gyroship)','repository':'Gelules/Gyroship','added_at':1797940800,'folderName':'StarFox-Gyroship','category':'Nintendo Switch 2','cover_title':'Star Fox','game_title':'Star Fox','supported_os':['windows'],
+  'original_data':{'kind':'nup','destination':'game'},
+  'note':'Port para PC de Star Fox (Switch 2) pensado para speedrun, para Windows (en la Deck, con Proton). Requiere volcado propio.'},
  {'name':'Switch2RECOMP (MZ Labs)','repository':'SwitchRECOMP-Dev/Switch2RECOMP','folderName':'Switch2RECOMP','category':'Nintendo Switch 2','cover_title':'Switch2RECOMP','game_title':'Switch2RECOMP','supported_os':['linux','windows'],
   'note':'Recompilador estático base para títulos de Switch y Switch 2 (Windows y Linux, OpenGL/Vulkan). Herramienta BYOC: requiere archivos propios.'},
  {'name':'Switch2RECOMP-turbo','repository':'ChrisColeTech/Switch2RECOMP-turbo','folderName':'Switch2RECOMP-turbo','category':'Nintendo Switch 2','cover_title':'Switch2RECOMP-turbo','game_title':'Switch2RECOMP-turbo','supported_os':['linux','windows'],
@@ -134,6 +178,19 @@ BUILTIN+=[
  # Grand Theft Auto VI / Xbox Series X|S experimental compatibility runner (public GitHub repo; direct DMCA'd forks excluded)
  {'name':'Grand Theft Auto VI · XSEmu (Xbox Series GDK Runner)','repository':'zortos293/XSEmu','folderName':'GTAVI-XSEmu','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['windows'],
   'note':'Lanzador experimental de código abierto (zortos293/XSEmu) para capas de compatibilidad GDK de Xbox Series X|S usadas por la comunidad con GTA VI (gestión de carpetas, caché de shaders y partidas; Proton en Steam Deck). Los repositorios directos de ports fueron retirados por DMCA; requiere archivos propios.'},
+ # GTA VI launchers with a Linux build or documented handheld support (Steam Deck, Gamescope, Proton)
+ {'name':'Grand Theft Auto VI · ViceLauncher','repository':'LuckyHead11/ViceLauncher','added_at':1797940800,'folderName':'GTAVI-ViceLauncher','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['linux', 'windows'],
+  'note':'Lanzador de ports de GTA VI para PC con versión nativa para Linux en AppImage; su proyecto documenta Steam Deck, Gamescope y Proton. Instala, compila y ejecuta los ports con la copia propia del juego.'},
+ {'name':'Grand Theft Auto VI · DVR Launcher','repository':'godfathermurphy/DVR-Launcher','added_at':1797940800,'folderName':'GTAVI-DVRLauncher','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['linux', 'windows'],
+  'note':'Lanzador de ports de GTA VI con versión para Linux en AppImage y selección de Proton: lista de ports, instalación, mods y progreso entre ports. Requiere la copia propia del juego.'},
+ {'name':'Grand Theft Auto VI · VI-Launcher','repository':'Benflex1/VI-Launcher','added_at':1797940800,'folderName':'GTAVI-VILauncher','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['linux'],
+  'note':'Lanzador y gestor de runtimes de compatibilidad de Xbox Series para Linux, en AppImage. No incluye archivos del juego ni runtimes: se importan.'},
+ {'name':'Grand Theft Auto VI · leek launcher','repository':'iSkuffed/leek-launcher','added_at':1797940800,'folderName':'GTAVI-LeekLauncher','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['linux'],
+  'note':'Lanzador de GTA VI para Linux (AppImage o Flatpak) con menús estilo consola, selector de Proton y opciones DLSS/FSR/XeSS. Requiere la copia propia del juego.'},
+ {'name':'Grand Theft Auto VI · Lucid','repository':'Cryptorial0/Lucid','added_at':1797940800,'folderName':'GTAVI-Lucid','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['linux', 'windows'],
+  'note':'Lanzador, gestor de mods y de partidas compartidas para las versiones de compatibilidad de GTA VI, con versión para Linux en AppImage. Requiere la copia propia del juego.'},
+ {'name':'Grand Theft Auto VI · Paddock','repository':'AismelMult/paddock','added_at':1797940800,'folderName':'GTAVI-Paddock','category':'Xbox Series','cover_title':'Grand Theft Auto VI','game_title':'Grand Theft Auto VI','supported_os':['windows'],
+  'note':'Lanzador de ports de GTA VI para Windows y Linux, con soporte de Gamescope y Proton según su proyecto; en la Deck se usa con Proton. Requiere la copia propia del juego.'},
 ]
 
 PLATFORMS={'nintendo switch 2':'Switch 2','switch 2':'Switch 2','switch2':'Switch 2','xbox series':'Xbox Series','xbox series x|s':'Xbox Series','playstation 3':'PlayStation 3','ps3':'PlayStation 3','playstation 2':'PlayStation 2','ps2':'PlayStation 2','playstation portable':'PSP','psp':'PSP','playstation':'PlayStation','ps1':'PlayStation','psx':'PlayStation','switch':'Switch','gamecube':'GameCube','gcn':'GameCube','wii u':'Wii U','wiiu':'Wii U','wii':'Wii','nintendo 64':'Nintendo 64','n64':'Nintendo 64','game boy advance':'Game Boy Advance','gba':'Game Boy Advance','super nintendo':'Super Nintendo','snes':'Super Nintendo','nintendo ds':'Nintendo DS','nds':'Nintendo DS','nintendo':'Nintendo','xbox 360':'Xbox 360','x360':'Xbox 360','og xbox':'Xbox','xbox':'Xbox','rexglue':'Xbox 360'}
@@ -506,6 +563,11 @@ def resolve_web(web,page=None):
         return {'tag':ZELDA3_COMMIT[:7],'name':'zelda3-'+ZELDA3_COMMIT[:7]+'.tar.gz','url':'https://codeload.github.com/snesrev/zelda3/tar.gz/'+ZELDA3_COMMIT,'sha256':'','size':0,'page':'https://github.com/snesrev/zelda3'}
     raise ValueError('Fuente web desconocida.')
 
+def _prefers_previews(repo):
+    from .port_recipes import RECIPES
+    recipe=RECIPES.get(repo.lower(),{})
+    return bool(recipe.get('prefer_native_preview') or recipe.get('prefer_native_release'))
+
 def release_for(repo,get=fetch_json,*,runtime='auto'):
     """Latest release, or the newest pre-release when the project has no stable one."""
     from .port_recipes import RECIPES
@@ -843,7 +905,7 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
         if item['setup']=='original_data' and previous.get('configured_with'):record['configured_with']=previous['configured_with']
         images=sorted(p.name for p in staging.iterdir() if p.suffix.lower()=='.appimage') if item.get('multi_appimage') else []
         if len(images)>1:record['games']=[{'executable':name,'title':game_label(name,item['repository'])} for name in images]
-        if destination.exists():port_packages.preserve_saves(destination,staging,cancel,extra=item.get('preserve',()),exclude=('game/default.xexp',) if item['repository'].lower()=='florinp93/hells-gate-recomp' and (staging/'game/default.xexp').is_file() else ())
+        if destination.exists():record['kept']=port_packages.preserve_saves(destination,staging,cancel,extra=item.get('preserve',()),exclude=('game/default.xexp',) if item['repository'].lower()=='florinp93/hells-gate-recomp' and (staging/'game/default.xexp').is_file() else ())
         atomic_json(staging/'.deck-library-port.json',record)
         check_cancel(cancel)
         old=None
@@ -893,6 +955,18 @@ def uninstall(repository,store=None,root=None):
     kept=[e for e in store.load() if e.id not in ids and e.metadata.get('port_repository')!=repository];store.save(kept)
     return {'folder':record['folder'],'backup':str(destination) if destination else '','ids':ids,'name':record.get('name',repository)}
 
+def web_latest_tag(repo,timeout=10):
+    """Tag of the latest stable release from the public github.com redirect, which does not use the API's hourly quota.
+    None when the project has no stable release or the answer is not a plain release page."""
+    from . import __version__
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo or ''):return None
+    request=urllib.request.Request(f'https://github.com/{repo}/releases/latest',headers={'User-Agent':'DeckLibrary/'+__version__},method='HEAD')
+    try:
+        with urllib.request.urlopen(request,timeout=timeout) as response:final=urllib.parse.urlparse(response.url)
+    except (OSError,ValueError):return None
+    match=re.fullmatch('/'+re.escape(repo)+r'/releases/tag/([^/]+)',final.path,re.I)
+    return urllib.parse.unquote(match[1]) if final.scheme=='https' and final.hostname=='github.com' and match else None
+
 def installed_updates(store,get=fetch_json,failures=None,previous=()):
     """Catalog ports with a newer release than their installed receipt.
 
@@ -907,6 +981,9 @@ def installed_updates(store,get=fetch_json,failures=None,previous=()):
             except (OSError,ValueError):continue
             if resolved['tag'] and resolved['tag']!=record.get('tag'):result.append({'name':record.get('name',repo),'repository':repo,'installed':record.get('tag',''),'latest':resolved['tag'],'page':resolved['page']})
             continue
+        if get is fetch_json and not _prefers_previews(repo):
+            web_tag=web_latest_tag(repo)
+            if web_tag and not is_newer(web_tag,record.get('tag')):continue  # already the latest: no API query needed
         try:release=release_for(repo,get)
         except (OSError,ValueError) as error:
             if failures is not None:failures.append(record.get('name',repo)+': '+str(error))
@@ -1441,6 +1518,10 @@ def configure(repository,store=None,games=(),progress=print,home=None,run=None,c
     disc=find_disc(record['disc'],games) if record.get('disc') else None
     if record.get('disc') and not disc:raise ValueError('No se encontró el disco '+record['disc']['serial']+' en un formato legible (BIN, ISO o CUE).')
     kind=record['setup'];executable=folder/record['executable']
+    if cancel is not None and kind in ('kit','openpete','zelda3','wwhd'):
+        unstoppable=run
+        def run(command,until=None,**options):
+            code=unstoppable(command,until=lambda:cancel.is_set() or bool(until and until()),**options);check_cancel(cancel);return code
     if kind=='switch_launcher':
         from .switch_port import prepared
         if prepared(record,home):
@@ -1519,11 +1600,18 @@ def configure(repository,store=None,games=(),progress=print,home=None,run=None,c
             if not staged:raise ValueError('La BIOS no quedó preparada junto al juego.')
             config.parent.mkdir(parents=True,exist_ok=True);config.write_text(str(staged[0])+'\n')
     elif kind=='openpete':
-        module=executable.parent/'usr/spyro1-recomp.so'
-        if not module.is_file():
+        # Up to 0.4 the module stays beside the program; from 0.5 on it goes to the player's data folder, shared by later versions.
+        module=executable.parent/'usr/spyro1-recomp.so';shared=home/'.local/share/openpete/modules';receipt=folder/'.deck-library-port.json';playing=[]
+        def built():
+            since=receipt.stat().st_mtime if receipt.is_file() else 0
+            return module.is_file() or any(path.stat().st_mtime>=since for path in shared.glob('**/spyro1-recomp.so'))
+        def relay(line):
+            if 'loop: frame=' in str(line):playing.append(True)  # it already runs the game: an earlier module was good enough
+            progress(line)
+        if not built():
             progress('Compilando OpenPete desde el disco (menos de un minuto)')
-            run([str(executable),'--disc',disc['source'],'--headless'],cwd=str(executable.parent),progress=progress,until=module.is_file)
-            if not module.is_file():raise RuntimeError('OpenPete no llegó a compilar su módulo.')
+            run([str(executable),'--disc',disc['source'],'--headless'],cwd=str(executable.parent),progress=relay,until=lambda:bool(playing) or built())
+            if not playing and not built():raise RuntimeError('OpenPete no llegó a compilar su módulo.')
         record['args']=['--disc',disc['source'],'--fullscreen','1']
     elif kind in ('ctr','ctr_native'):
         source=pathlib.Path(disc['bin'])

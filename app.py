@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse,json,os,sys
+import argparse,json,os,pathlib,sys
 from deck_library.models import Store
 
 def main():
@@ -17,6 +17,7 @@ def main():
         if name=='bridge':
             p.add_argument('--port',type=int,default=0)
             p.add_argument('--demo',action='store_true')
+            p.add_argument('--updates',action='store_true')
             p.add_argument('--static')
         if name=='receive-pc':
             p.add_argument('--host')
@@ -26,14 +27,17 @@ def main():
             p.add_argument('--before-steam',action='store_true')
     args=parser.parse_args()
     if not args.action:
-        # Steam shortcuts can call app.py directly instead of launch.sh.
+        # Steam shortcuts can call app.py directly instead of launch.sh: they get the same window.
+        base=pathlib.Path(__file__).resolve().parent
+        for binary in ('appdir/AppRun','deck-library','DeckLibrary.AppImage'):
+            if os.access(base/binary,os.X_OK) and (base/binary).is_file():os.execv('/usr/bin/env',['env','bash',str(base/'launch.sh')])
         if os.environ.get('DISPLAY'):os.environ.setdefault('GDK_BACKEND','x11')
         from deck_library.gui import run
         run();return 0
     store=Store(args.data_dir)
     if args.action=='bridge':
         from deck_library.ui_bridge import serve
-        return serve(store,port=args.port,demo=args.demo,static_dir=args.static)
+        return serve(store,port=args.port,demo=args.demo,static_dir=args.static,background=args.updates)
     if args.action=='receive-pc':
         import threading
         from deck_library.lan_transfer import Receiver

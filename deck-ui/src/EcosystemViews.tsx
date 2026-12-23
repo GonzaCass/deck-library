@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  CheckCircle2,
   Cpu,
   ExternalLink,
   FolderOpen,
@@ -8,25 +7,20 @@ import {
   Layers,
   RefreshCw,
   Save,
-  ShieldCheck,
-  Sliders,
   Sparkles,
-  TriangleAlert,
   Upload,
 } from 'lucide-react';
 import {
   type EcosystemSummary,
   type Switch2Emulator,
-  type SyncStatus,
   importLocalBios,
   openExternal,
   openSyncFolder,
   rescanEcosystem,
-  revokePairing,
   saveSyncPrefs,
-  startPairing,
 } from './api';
 import { sound } from './audio';
+import { L } from './i18n';
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -55,7 +49,7 @@ export function StorageBarsCard({ ecosystem, compact = false }: { ecosystem: Eco
                 <HardDrive size={14} /> {vol.label}
               </span>
               <strong className={`storage-free ${warnClass}`}>
-                {formatBytes(vol.free_bytes)} libres
+                {formatBytes(vol.free_bytes)} {L('libres', 'free')}
               </strong>
             </div>
             <div className="storage-bar">
@@ -63,7 +57,7 @@ export function StorageBarsCard({ ecosystem, compact = false }: { ecosystem: Eco
             </div>
             <div className="storage-foot">
               <span>{formatBytes(vol.used_bytes)} / {formatBytes(vol.total_bytes)} ({pct}%)</span>
-              <span>Utilizable para sync: <strong>{formatBytes(vol.usable_bytes)}</strong> (margen {formatBytes(vol.reserve_bytes)})</span>
+              <span>{L('Se puede usar', 'Usable')}: <strong>{formatBytes(vol.usable_bytes)}</strong></span>
             </div>
           </div>
         );
@@ -90,7 +84,7 @@ export function EmuDeckSection({
       const next = await rescanEcosystem();
       if (next) {
         onEcosystemChange(next);
-        showToast('Ecosistema EmuDeck / ES-DE reescaneado.');
+        showToast(L('Carpetas actualizadas.', 'Folders updated.'));
       }
     } finally {
       setBusy(false);
@@ -104,14 +98,14 @@ export function EmuDeckSection({
     const res = await saveSyncPrefs({ prefer_emudeck: nextVal });
     if (res.ok && res.data) {
       onEcosystemChange(res.data);
-      showToast(nextVal ? 'Reutilizando rutas de EmuDeck / ES-DE automáticamente.' : 'Usando carpetas espejo de ~/DeckLibrary.');
+      showToast(nextVal ? L('Se usan las carpetas de EmuDeck.', 'Using the EmuDeck folders.') : L('Se usa la carpeta DeckLibrary.', 'Using the DeckLibrary folder.'));
     }
   };
 
   if (!ecosystem) {
     return (
       <div className="glass-panel">
-        <p style={{ margin: 0, color: 'var(--dim)' }}>Detectando EmuDeck, ES-DE y almacenamiento…</p>
+        <p style={{ margin: 0, color: 'var(--dim)' }}>{L('Buscando EmuDeck y ES-DE…', 'Looking for EmuDeck and ES-DE…')}</p>
       </div>
     );
   }
@@ -122,11 +116,10 @@ export function EmuDeckSection({
     <section className="page-enter" key="emudeck">
       <div className="section-head">
         <div>
-          <h1>EmuDeck y EmulationStation (ES-DE)</h1>
-          <p>Autodetección y reutilización directa de tus ROMs, BIOS, partidas, texturas y temas en SteamOS.</p>
+          <p>{L('Carpetas de juegos, BIOS y partidas que Deck Library usa.', 'Game, BIOS and save folders used by Deck Library.')}</p>
         </div>
         <button type="button" className="btn-tactile btn-accent-glow" disabled={busy} onClick={() => void handleRescan()}>
-          <RefreshCw size={15} /> {busy ? 'Escaneando…' : 'Reescanear ecosistema'}
+          <RefreshCw size={15} /> {busy ? L('Buscando…', 'Searching…') : L('Volver a buscar', 'Search again')}
         </button>
       </div>
 
@@ -138,19 +131,19 @@ export function EmuDeckSection({
               <strong>EmuDeck</strong>
             </div>
             <span className={`eco-pill ${emudeck.installed ? 'ok' : 'muted'}`}>
-              {emudeck.installed ? 'Detectado' : 'No detectado'}
+              {emudeck.installed ? L('Detectado', 'Found') : L('No detectado', 'Not found')}
             </span>
           </div>
           <div className="eco-path-list">
-            <div><span>Raíz:</span><code>{emudeck.root}</code></div>
+            <div><span>{L('Raíz:', 'Folder:')}</span><code>{emudeck.root}</code></div>
             <div><span>ROMs:</span><code>{emudeck.roms}</code></div>
-            <div><span>Partidas:</span><code>{emudeck.saves}</code></div>
+            <div><span>{L('Partidas:', 'Saves:')}</span><code>{emudeck.saves}</code></div>
             <div><span>BIOS:</span><code>{emudeck.bios}</code></div>
-            <div><span>Texturas:</span><code>{emudeck.texturepacks}</code></div>
+            <div><span>{L('Texturas:', 'Textures:')}</span><code>{emudeck.texturepacks}</code></div>
           </div>
           <div className="action-row" style={{ marginTop: 4 }}>
             <button type="button" className="console-picker-btn" onClick={() => void openSyncFolder({ path: emudeck.root })}>
-              <FolderOpen size={14} /> Abrir carpeta Emulation
+              <FolderOpen size={14} /> {L('Abrir carpeta', 'Open folder')}
             </button>
           </div>
         </div>
@@ -162,18 +155,18 @@ export function EmuDeckSection({
               <strong>EmulationStation (ES-DE)</strong>
             </div>
             <span className={`eco-pill ${esde.installed ? 'ok' : 'muted'}`}>
-              {esde.installed ? 'Detectado' : 'No detectado'}
+              {esde.installed ? L('Detectado', 'Found') : L('No detectado', 'Not found')}
             </span>
           </div>
           <div className="eco-path-list">
-            <div><span>Raíz:</span><code>{esde.root}</code></div>
-            <div><span>Tema activo:</span><code>{esde.theme || 'Predeterminado'}</code></div>
-            <div><span>Temas:</span><strong>{esde.themes_count}</strong> · <span>Gamelists:</span><strong>{esde.gamelists_count}</strong> · <span>Colecciones:</span><strong>{esde.collections_count}</strong></div>
-            <div><span>Media descargada:</span><code>{esde.media_path || 'Sin carpeta de media'}</code></div>
+            <div><span>{L('Raíz:', 'Folder:')}</span><code>{esde.root}</code></div>
+            <div><span>{L('Tema activo:', 'Active theme:')}</span><code>{esde.theme || L('Predeterminado', 'Default')}</code></div>
+            <div><span>{L('Temas:', 'Themes:')}</span><strong>{esde.themes_count}</strong> · <span>Gamelists:</span><strong>{esde.gamelists_count}</strong> · <span>{L('Colecciones:', 'Collections:')}</span><strong>{esde.collections_count}</strong></div>
+            <div><span>{L('Media descargada:', 'Downloaded media:')}</span><code>{esde.media_path || L('Ninguna', 'None')}</code></div>
           </div>
           <div className="action-row" style={{ marginTop: 4 }}>
             <button type="button" className="console-picker-btn" onClick={() => void openSyncFolder({ path: esde.root })}>
-              <FolderOpen size={14} /> Abrir carpeta ES-DE
+              <FolderOpen size={14} /> {L('Abrir carpeta', 'Open folder')}
             </button>
           </div>
         </div>
@@ -182,9 +175,9 @@ export function EmuDeckSection({
       <div className="glass-panel" style={{ marginBottom: 16 }}>
         <div className="setting-row">
           <div>
-            <strong>Reutilizar carpetas de EmuDeck / ES-DE al sincronizar</strong>
+            <strong>{L('Guardar en las carpetas de EmuDeck lo que llega desde la PC', 'Keep files received from the PC in the EmuDeck folders')}</strong>
             <div style={{ fontSize: '0.82rem', color: 'var(--dim)', marginTop: 2 }}>
-              Evita duplicar archivos: Deck Library sincroniza directo sobre tus carpetas de EmuDeck ({emudeck.roms}, {emudeck.saves}, {emudeck.bios}) y ES-DE.
+              {L('Evita tener dos copias de los mismos juegos y partidas.', 'Avoids keeping two copies of the same games and saves.')}
             </div>
           </div>
           <button
@@ -199,7 +192,7 @@ export function EmuDeckSection({
       </div>
 
       <div className="glass-panel">
-        <strong style={{ fontFamily: 'var(--font-display)', fontSize: '0.96rem' }}>Espacio disponible en tus discos</strong>
+        <strong style={{ fontFamily: 'var(--font-display)', fontSize: '0.96rem' }}>{L('Espacio libre', 'Free space')}</strong>
         <StorageBarsCard ecosystem={ecosystem} />
       </div>
     </section>
@@ -222,12 +215,8 @@ export function EmulatorsSection({
     <section className="page-enter" key="emulators">
       <div className="section-head">
         <div>
-          <h1>Emuladores en SteamOS</h1>
-          <p>{installedCount} de {emulators.length} emuladores nativos detectados. Los binarios de Windows (.exe/.dll) nunca se copian a Linux.</p>
+          <p>{L(`${installedCount} de ${emulators.length} instalados`, `${installedCount} of ${emulators.length} installed`)}</p>
         </div>
-        <span className="eco-pill ok">
-          <ShieldCheck size={14} /> Protección de SO activa (Linux / SteamOS)
-        </span>
       </div>
 
       <div className="emu-grid">
@@ -238,14 +227,14 @@ export function EmulatorsSection({
               <span className={`eco-pill ${emu.installed ? 'ok' : 'muted'}`}>{emu.source}</span>
             </div>
             <span style={{ fontSize: '0.8rem', color: 'var(--dim)' }}>{emu.systems}</span>
-            <code className="emu-cmd">{emu.command || (emu.flatpak_id ? `Flatpak: ${emu.flatpak_id}` : 'Instalar vía EmuDeck / Discover')}</code>
+            <code className="emu-cmd">{emu.command || (emu.flatpak_id ? `Flatpak: ${emu.flatpak_id}` : L('Se instala desde EmuDeck o Discover', 'Install it from EmuDeck or Discover'))}</code>
           </div>
         ))}
       </div>
 
       {switch2Emulators.length > 0 && (
         <>
-          <h3 style={{ margin: '20px 0 12px', fontFamily: 'var(--font-display)' }}>Forks y emuladores Switch 2 (Linux / AppImage)</h3>
+          <h3 style={{ margin: '20px 0 12px', fontFamily: 'var(--font-display)' }}>{L('Emuladores de Switch 2 en desarrollo', 'Switch 2 emulators in development')}</h3>
           <div className="ports-grid">
             {switch2Emulators.map((emu) => (
               <article key={emu.name} className="port-card" style={{ ['--card-accent' as string]: '#e60012' }}>
@@ -288,7 +277,7 @@ export function BiosSavesSection({
 
   const handleImport = async () => {
     if (!sourcePath.trim()) {
-      showToast('Ingresá la ruta local de tu carpeta o .zip de BIOS.');
+      showToast(L('Escribir la ruta de la carpeta o del ZIP de BIOS.', 'Type the path of the BIOS folder or ZIP.'));
       return;
     }
     sound.confirmChime();
@@ -296,13 +285,13 @@ export function BiosSavesSection({
     try {
       const res = await importLocalBios(sourcePath.trim());
       if (res.ok && res.data) {
-        showToast(`BIOS importadas: ${res.data.copied} copiadas (${res.data.skipped} ya existían).`);
+        showToast(L(`${res.data.copied} BIOS copiadas (${res.data.skipped} ya estaban).`, `${res.data.copied} BIOS files copied (${res.data.skipped} already there).`));
         setSourcePath('');
         const fresh = await rescanEcosystem();
         if (fresh) onEcosystemChange(fresh);
       } else {
         sound.errorBuzz();
-        showToast(res.error || 'No se pudieron importar las BIOS.');
+        showToast(res.error || L('No se pudieron importar las BIOS.', 'The BIOS files could not be imported.'));
       }
     } finally {
       setImporting(false);
@@ -310,15 +299,14 @@ export function BiosSavesSection({
   };
 
   if (!ecosystem) {
-    return <div className="glass-panel"><p style={{ margin: 0, color: 'var(--dim)' }}>Cargando BIOS y partidas…</p></div>;
+    return <div className="glass-panel"><p style={{ margin: 0, color: 'var(--dim)' }}>{L('Cargando…', 'Loading…')}</p></div>;
   }
 
   return (
     <section className="page-enter" key="bios">
       <div className="section-head">
         <div>
-          <h1>BIOS, Partidas y Carpeta Sync</h1>
-          <p>Organizá tus volcados locales de BIOS y revisá la estructura espejo compartida con Deckstop.</p>
+          <p>{L('Archivos propios que piden algunos emuladores, y dónde están las partidas.', 'Files of your own that some emulators need, and where saves are.')}</p>
         </div>
       </div>
 
@@ -327,13 +315,13 @@ export function BiosSavesSection({
           <div className="eco-card-head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Cpu size={19} color="#38bdf8" />
-              <strong>BIOS locales ({ecosystem.bios_summary.origin})</strong>
+              <strong>BIOS ({ecosystem.bios_summary.origin})</strong>
             </div>
-            <span className="eco-pill ok">{ecosystem.bios_summary.files} archivos · {formatBytes(ecosystem.bios_summary.bytes)}</span>
+            <span className="eco-pill ok">{ecosystem.bios_summary.files} {L('archivos', 'files')} · {formatBytes(ecosystem.bios_summary.bytes)}</span>
           </div>
           <code className="emu-cmd">{ecosystem.bios_summary.path}</code>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--dim)' }}>
-            Importá tus propias copias locales desde una carpeta o un archivo <code>.zip</code> en la Deck, o envialas verificadas desde Deckstop en la pestaña Sync.
+            {L('Copiar las BIOS propias desde una carpeta o un ZIP de la Deck.', 'Copy your own BIOS files from a folder or ZIP on the Deck.')}
           </p>
           <div className="bios-import-row">
             <input
@@ -341,15 +329,16 @@ export function BiosSavesSection({
               className="deck-text-input"
               value={sourcePath}
               onChange={(e) => setSourcePath(e.target.value)}
-              placeholder="/home/deck/Downloads/mis-bios.zip o carpeta local"
+              placeholder="/home/deck/Downloads/bios.zip"
+              aria-label={L('Ruta de las BIOS', 'BIOS path')}
             />
             <button type="button" className="btn-tactile btn-accent-glow" disabled={importing} onClick={() => void handleImport()}>
-              <Upload size={15} /> {importing ? 'Importando…' : 'Importar'}
+              <Upload size={15} /> {importing ? L('Importando…', 'Importing…') : L('Importar', 'Import')}
             </button>
           </div>
           <div className="action-row">
             <button type="button" className="console-picker-btn" onClick={() => void openSyncFolder({ category: 'bios' })}>
-              <FolderOpen size={14} /> Abrir carpeta de BIOS
+              <FolderOpen size={14} /> {L('Abrir carpeta', 'Open folder')}
             </button>
           </div>
         </div>
@@ -358,349 +347,25 @@ export function BiosSavesSection({
           <div className="eco-card-head">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Save size={19} color="#34d399" />
-              <strong>Partidas guardadas ({ecosystem.saves_summary.origin})</strong>
+              <strong>{L('Partidas', 'Saves')} ({ecosystem.saves_summary.origin})</strong>
             </div>
-            <span className="eco-pill ok">{ecosystem.saves_summary.files} archivos · {formatBytes(ecosystem.saves_summary.bytes)}</span>
+            <span className="eco-pill ok">{ecosystem.saves_summary.files} {L('archivos', 'files')} · {formatBytes(ecosystem.saves_summary.bytes)}</span>
           </div>
           <code className="emu-cmd">{ecosystem.saves_summary.path}</code>
           <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--dim)' }}>
-            Carpeta espejo dedicada para sincronización rápida con TodoJuegos / Deckstop:
+            {L('Carpeta compartida con la PC:', 'Folder shared with the PC:')}
           </p>
           <code className="emu-cmd">{ecosystem.sync_root}</code>
           <div className="action-row">
             <button type="button" className="console-picker-btn" onClick={() => void openSyncFolder({ category: 'partidas' })}>
-              <FolderOpen size={14} /> Abrir partidas
+              <FolderOpen size={14} /> {L('Abrir partidas', 'Open saves')}
             </button>
             <button type="button" className="console-picker-btn" onClick={() => void openSyncFolder({ category: 'sync' })}>
-              <FolderOpen size={14} /> Abrir ~/DeckLibrary/sync
+              <FolderOpen size={14} /> {L('Abrir carpeta compartida', 'Open shared folder')}
             </button>
           </div>
         </div>
       </div>
-    </section>
-  );
-}
-
-export function SyncSection({
-  sync,
-  ecosystem,
-  onSyncChange,
-  onEcosystemChange,
-  showToast,
-}: {
-  sync: SyncStatus;
-  ecosystem: EcosystemSummary | null;
-  onSyncChange: (next: SyncStatus) => void;
-  onEcosystemChange: (next: EcosystemSummary) => void;
-  showToast: (msg: string) => void;
-}) {
-  const [mode, setMode] = useState<'easy' | 'advanced'>('easy');
-  const [saving, setSaving] = useState(false);
-
-  const prefs = ecosystem?.sync_prefs;
-  const categories = ecosystem?.categories || [];
-
-  const toggleCategory = async (catId: string) => {
-    if (!prefs) return;
-    const exists = prefs.easy_categories.includes(catId);
-    const nextList = exists ? prefs.easy_categories.filter((c) => c !== catId) : [...prefs.easy_categories, catId];
-    sound.togglePop(!exists);
-    setSaving(true);
-    try {
-      const res = await saveSyncPrefs({ easy_categories: nextList });
-      if (res.ok && res.data) onEcosystemChange(res.data);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const setConflict = async (policy: 'newer' | 'skip' | 'overwrite') => {
-    sound.togglePop(true);
-    const res = await saveSyncPrefs({ conflict_policy: policy });
-    if (res.ok && res.data) {
-      onEcosystemChange(res.data);
-      showToast('Política de conflictos guardada.');
-    }
-  };
-
-  const updateCustomRoute = async (catId: string, routeValue: string) => {
-    if (!prefs) return;
-    const nextRoutes = { ...prefs.custom_routes };
-    if (!routeValue.trim()) delete nextRoutes[catId];
-    else nextRoutes[catId] = routeValue.trim();
-    const res = await saveSyncPrefs({ custom_routes: nextRoutes });
-    if (res.ok && res.data) {
-      onEcosystemChange(res.data);
-      showToast('Ruta de destino actualizada.');
-    }
-  };
-
-  const osPolicyLabel = (policy: string) => {
-    if (policy === 'emulator_configs_only') return 'Solo configs · bloquea .exe/.dll';
-    if (policy === 'linux_ports_only') return 'Solo ports Linux · excluye Windows';
-    return 'Filtra binarios Windows (.exe/.dll)';
-  };
-
-  return (
-    <section className="page-enter" key="sync">
-      <div className="section-head">
-        <div>
-          <h1>Sincronización con Deckstop</h1>
-          <p>Estructura espejo unificada (sync/ + EmuDeck/ES-DE), control de espacio en disco y protección de SO.</p>
-        </div>
-        <div className="segment-group" role="tablist" aria-label="Modo de sincronización">
-          <button
-            type="button"
-            className={`segment-btn ${mode === 'easy' ? 'active' : ''}`}
-            onClick={() => {
-              sound.togglePop(true);
-              setMode('easy');
-            }}
-          >
-            <CheckCircle2 size={14} /> Modo Fácil
-          </button>
-          <button
-            type="button"
-            className={`segment-btn ${mode === 'advanced' ? 'active' : ''}`}
-            onClick={() => {
-              sound.togglePop(true);
-              setMode('advanced');
-            }}
-          >
-            <Sliders size={14} /> Modo Avanzado
-          </button>
-        </div>
-      </div>
-
-      {/* Pairing + Space Guard top strip */}
-      <div className="eco-status-grid">
-        <div className="glass-panel eco-card">
-          <div className="eco-card-head">
-            <strong>Vínculo en red local (TLS)</strong>
-            <span className={`eco-pill ${sync.paired ? 'ok' : 'muted'}`}>
-              {sync.paired ? (sync.online ? 'Conectado' : 'Vinculado') : 'Sin vincular'}
-            </span>
-          </div>
-          <div className="code-box" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            <div className="code-tile">
-              <span>Dirección de la Deck</span>
-              <strong style={{ fontSize: '1.02rem' }}>{sync.endpoint || '—'}</strong>
-            </div>
-            <div className="code-tile">
-              <span>Código de vinculación</span>
-              <strong style={{ fontSize: '1.02rem' }}>{sync.pairing_code || 'Generar código'}</strong>
-            </div>
-          </div>
-          <div className="action-row">
-            <button
-              type="button"
-              className="btn-tactile btn-accent-glow"
-              onClick={async () => {
-                sound.confirmChime();
-                const next = await startPairing();
-                if (next) onSyncChange(next);
-                showToast('Código generado por 10 minutos.');
-              }}
-            >
-              <RefreshCw size={15} /> Generar código
-            </button>
-            <button
-              type="button"
-              className="btn-tactile"
-              onClick={async () => {
-                sound.backSwoop();
-                const next = await revokePairing();
-                if (next) onSyncChange(next);
-                showToast('Vínculo revocado.');
-              }}
-            >
-              Revocar
-            </button>
-          </div>
-        </div>
-
-        <div className="glass-panel eco-card">
-          <div className="eco-card-head">
-            <strong>Protección de espacio en disco</strong>
-            <span className="eco-pill ok"><ShieldCheck size={13} /> Bloqueo automático</span>
-          </div>
-          <StorageBarsCard ecosystem={ecosystem} compact />
-          <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--dim)' }}>
-            Si una sincronización desde PC supera el espacio utilizable (manteniendo 1–2 GB de margen), Deck Library la bloquea antes de escribir datos.
-          </p>
-        </div>
-      </div>
-
-      {mode === 'easy' ? (
-        <div className="glass-panel">
-          <div className="eco-card-head">
-            <div>
-              <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1rem' }}>
-                Modo Fácil · Elegí qué categorías sincronizar
-              </strong>
-              <p style={{ margin: '4px 0 0', color: 'var(--dim)', fontSize: '0.84rem' }}>
-                Activá los checks que querés mantener sincronizados entre tu carpeta TodoJuegos y esta Steam Deck.
-              </p>
-            </div>
-            {ecosystem && (
-              <button
-                type="button"
-                className="console-picker-btn"
-                onClick={async () => {
-                  const nextVal = !ecosystem.sync_prefs.prefer_emudeck;
-                  sound.togglePop(nextVal);
-                  const res = await saveSyncPrefs({ prefer_emudeck: nextVal });
-                  if (res.ok && res.data) onEcosystemChange(res.data);
-                }}
-              >
-                <Layers size={14} /> {ecosystem.sync_prefs.prefer_emudeck ? 'Usando EmuDeck / ES-DE' : 'Usando ~/DeckLibrary'}
-              </button>
-            )}
-          </div>
-
-          <div className="sync-check-grid">
-            {categories.map((cat) => {
-              const checked = prefs?.easy_categories.includes(cat.id) ?? cat.enabled;
-              return (
-                <label
-                  key={cat.id}
-                  className={`sync-check-card ${checked ? 'checked' : ''}`}
-                >
-                  <div className="sync-check-top">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={saving}
-                      onChange={() => void toggleCategory(cat.id)}
-                    />
-                    <strong>{cat.label}</strong>
-                    <span className="eco-pill muted">{cat.origin}</span>
-                  </div>
-                  <p className="sync-check-desc">{cat.description}</p>
-                  <div className="sync-check-meta">
-                    <code>{cat.path}</code>
-                    <span>{cat.files} archivos · {formatBytes(cat.bytes)}</span>
-                  </div>
-                  <div className="sync-os-tag">
-                    <ShieldCheck size={12} /> {osPolicyLabel(cat.os_policy)}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <div className="glass-panel">
-          <div className="eco-card-head">
-            <div>
-              <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1rem' }}>
-                Modo Avanzado · Rutas personalizadas y política de conflictos
-              </strong>
-              <p style={{ margin: '4px 0 0', color: 'var(--dim)', fontSize: '0.84rem' }}>
-                Redirigí categorías hacia la microSD o rutas específicas y definí cómo resolver archivos existentes.
-              </p>
-            </div>
-          </div>
-
-          <div className="setting-row" style={{ marginBottom: 12 }}>
-            <div>
-              <strong>Al encontrar archivos ya existentes</strong>
-              <div style={{ fontSize: '0.8rem', color: 'var(--dim)' }}>Se aplica al recibir paquetes desde Deckstop</div>
-            </div>
-            <div className="segment-group">
-              {(
-                [
-                  ['newer', 'Conservar más reciente'],
-                  ['skip', 'Omitir existentes'],
-                  ['overwrite', 'Sobrescribir'],
-                ] as const
-              ).map(([id, lbl]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`segment-btn ${prefs?.conflict_policy === id ? 'active' : ''}`}
-                  onClick={() => void setConflict(id)}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {ecosystem && ecosystem.advanced_roots.length > 0 && (
-            <div style={{ marginBottom: 12 }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--dim)', display: 'block', marginBottom: 6 }}>
-                Ubicaciones habilitadas para envíos avanzados desde Deckstop:
-              </span>
-              <div className="tech-tags">
-                {ecosystem.advanced_roots.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className="tech-tag"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => void openSyncFolder({ path: r.path })}
-                  >
-                    <FolderOpen size={12} /> {r.label} ({r.path})
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="advanced-route-list">
-            {categories.map((cat) => (
-              <div key={cat.id} className="advanced-route-row">
-                <div style={{ minWidth: 190 }}>
-                  <strong>{cat.label}</strong>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--dim)' }}>{cat.origin} · {formatBytes(cat.bytes)}</div>
-                </div>
-                <input
-                  type="text"
-                  className="deck-text-input"
-                  defaultValue={prefs?.custom_routes?.[cat.id] || ''}
-                  placeholder={cat.path}
-                  onBlur={(e) => {
-                    const val = e.target.value.trim();
-                    if (val !== (prefs?.custom_routes?.[cat.id] || '')) {
-                      void updateCustomRoute(cat.id, val);
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  className="console-picker-btn"
-                  onClick={() => void openSyncFolder({ category: cat.id })}
-                >
-                  <FolderOpen size={14} /> Abrir
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {sync.received_folders && sync.received_folders.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <strong style={{ fontSize: '0.86rem', fontFamily: 'var(--font-display)' }}>
-                Carpetas recibidas manualmente ({sync.received_folders.length})
-              </strong>
-              <div className="tech-tags" style={{ marginTop: 8 }}>
-                {sync.received_folders.map((folder) => (
-                  <span key={folder} className="tech-tag">{folder}</span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {ecosystem && ecosystem.storage.some((v) => v.low_space) && (
-        <div className="missing-callout" role="status" style={{ marginTop: 12 }}>
-          <TriangleAlert size={16} />
-          <div>
-            <strong>Poco espacio en disco detectado</strong> · Recomendamos dirigir ROMs/Ports grandes a tu microSD en Modo Avanzado.
-          </div>
-        </div>
-      )}
     </section>
   );
 }
