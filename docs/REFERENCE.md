@@ -2,7 +2,7 @@
 
 [Quick start](../README.md) · [Español](REFERENCE.es.md)
 
-These notes collect the detailed documentation up to 1.2.2, including historical game setups and implementation decisions. For current installation and update instructions, use the quick start above; per-game requirements are maintained in [PORTS.md](PORTS.md).
+These notes describe the interface before 2.0, so section names and menus have changed. They collect the detailed documentation up to 1.2.2, including historical game setups and implementation decisions. For current installation and update instructions, use the quick start above; per-game requirements are maintained in [PORTS.md](PORTS.md).
 
 # Deck Library
 
@@ -279,7 +279,7 @@ Community profiles have a dedicated, always-expanded preview with ratings and li
 - **Updates:** each port shows the first lines of its notes, and **What's new** opens with the gamepad (collapsible sections now take focus and open with A, including **Update options** and the cover provider).
 - **Floating labels:** with a gamepad (Gaming Mode) tooltips are turned off, because without a mouse they stayed stuck over the page that opened under the idle pointer; with a mouse, a game's full name only appears when the title is cut off.
 - **Opening a game:** no banner covers the game page any more; the button says "Opening…" and the footer names the game. A game that is in Steam is opened through Steam, which may show its own "Starting game" notice while it starts.
-- **Icon and Steam artwork:** Deck Library ships a new icon and its own artwork (portrait cover, banner, background and logo) for its Steam shortcut; it is applied when the shortcut is added and, in Desktop Mode, to the existing one, and it only fills empty slots: an image the user chose is never replaced. The icon and five Steam artwork slots use the Deck Library PNG pack. `tools/import_art.py` imports the archive without changing the original PNGs; see the [artwork map](ARTWORK.md).
+- **Icon and Steam artwork:** Deck Library ships a new icon and its own artwork (portrait cover, banner, background and logo) for its Steam shortcut; it is applied when the shortcut is added and, in Desktop Mode, to the existing one, and it only fills empty slots: an image the user chose is never replaced. See the [artwork map](ARTWORK.md).
 
 ## References
 

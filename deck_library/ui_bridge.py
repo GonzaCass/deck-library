@@ -354,6 +354,13 @@ def _localized_form(value):
     return [_localized_form(v) for v in value] if isinstance(value, list) else value
 
 
+def _preset_name(name: str) -> str:
+    """«Game — Equilibrado»: the game's name stays and the profile's is shown in the chosen language."""
+    from .i18n import translate
+    game, mark, profile = name.rpartition(' — ')
+    return game + mark + translate(profile) if mark else name
+
+
 OWN_STEPS = re.compile(r'^(Descargando|Extrayendo|Desempaquetando|Instalando|Preparando|Compilando|Copiando|Verificando|Comprobando|Buscando|Generando|Convirtiendo|Aplicando|En espera)\b')
 
 
@@ -956,7 +963,7 @@ class BridgeState:
                     preview_err = str(exc)
             preset_rows.append({
                 'id': p['id'],
-                'name': p.get('name') or p['id'],
+                'name': _preset_name(p.get('name') or p['id']),
                 'objective': p.get('objective') or '',
                 'notes': p.get('notes') or '',
                 'instructions': p.get('instructions') or '',

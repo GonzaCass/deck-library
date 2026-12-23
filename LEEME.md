@@ -21,26 +21,27 @@
 
 ## 🎮 Una biblioteca para los juegos
 
-- **Biblioteca:** detectar juegos de EmuDeck, ports instalados e instancias de Prism Launcher, con carátulas verticales y filtros por plataforma.
-- **Ports:** explorar, instalar y actualizar los proyectos compatibles. Consultar los originales necesarios y elegir los archivos que falten al preparar el juego.
-- **Compatibilidad de Windows:** revisar componentes, preparar dependencias en el prefijo del juego y usar recomendaciones de Proton de perfiles comprobados. [Detalles](docs/COMPATIBILITY.md).
-- **Ajustes por juego:** comparar perfiles compactos, desplegar sus detalles y aplicar cambios con respaldo.
-- **Comunidad:** compartir ajustes, valoraciones y comentarios desde la app.
-- **Juegos validados:** pruebas vinculadas al repositorio y la versión, con sus limitaciones. Comparar variantes desde el catálogo y consultar si la instalada fue probada.
-- **Ayuda:** guía de primer uso y preparación de reportes de errores.
-- **Steam:** agregar juegos o Deck Library, con carátulas y navegación con mando en modo Juego.
+- **Mis juegos:** juegos de EmuDeck, ports instalados e instancias de Prism Launcher, con carátulas y filtros por consola.
+- **Conseguir ports:** explorar, instalar y actualizar los proyectos compatibles. Cada port indica qué archivos necesita, dónde van y qué falta.
+- **Pasar desde la PC:** recibir juegos y partidas por la red de casa con [Deckstop para Windows](docs/DECKSTOP.md).
+- **Solicitudes:** pedir un juego o un port y avisar de problemas desde la app.
+- **Ficha del juego:** perfiles, carátulas, acceso de Steam, mando, archivos y reparaciones de cada juego. [Compatibilidad de Windows](docs/COMPATIBILITY.md).
+- **Herramientas:** extraer ISO y NUP, convertir XCI o NSP, encontrar duplicados y administrar carpetas y accesos de Steam.
 
-Las pruebas están en **Más (•••) → Verificados**. La guía y los reportes están en **Más → Ayuda**. **Comunidad** aparece dentro de cada juego; el registro y el inicio de sesión están en **Cuenta**. Las reparaciones disponibles se muestran en la ficha del juego.
-
-![Biblioteca con juegos ficticios de ejemplo](assets/screenshots/es/library.png)
+![Inicio con juegos ficticios de ejemplo](assets/screenshots/es/home.png)
 
 <details>
-<summary>Ver la pantalla de ajustes de un juego</summary>
+<summary>Más capturas</summary>
 
-![Ajustes de juego con arte ficticio de ejemplo](assets/screenshots/es/game.png)
+![Mis juegos](assets/screenshots/es/library.png)
 
+![Conseguir ports](assets/screenshots/es/ports.png)
 
-![Novedades de actualizaciones con datos ficticios de ejemplo](assets/screenshots/es/updates.png)
+![Ficha del juego](assets/screenshots/es/game.png)
+
+![Solicitudes](assets/screenshots/es/requests.png)
+
+![Herramientas](assets/screenshots/es/tools.png)
 
 </details>
 
@@ -48,10 +49,10 @@ Las pruebas están en **Más (•••) → Verificados**. La guía y los repor
 
 1. Pasar la Deck a **modo Escritorio** y descargar el paquete de [la última versión](https://github.com/GonzaCass/deck-library/releases/latest).
 2. Extraerlo, abrir la carpeta y hacer doble clic en **Instalar.sh**. Elegir **Ejecutar**.
-3. Completar el asistente y revisar los juegos detectados.
-4. Al abrirla por primera vez, Deck Library pregunta si se quiere un acceso directo en el escritorio, anclarla a la barra de tareas y agregarla a Steam. Se puede cambiar después en **Ajustes → Accesos a Deck Library**.
+3. Abrir **Deck Library** y elegir **Buscar mis juegos**.
+4. Para cambiar los accesos del escritorio, la barra de tareas y Steam, entrar en **Ajustes → Herramientas → Accesos a Deck Library**.
 
-Si el archivo se abre como texto, ejecutar `python3 install.py` en esa carpeta. Requiere Python 3.11+ y GTK 3/PyGObject. No necesita sudo ni pip en la Steam Deck utilizada para las pruebas.
+Si el archivo se abre como texto, ejecutar `python3 install.py` en esa carpeta. Requiere Python 3.11+, incluido en SteamOS, y 600 MB libres. No necesita sudo ni pip en la Steam Deck utilizada para las pruebas.
 
 ## 🎬 Video tutorial
 
@@ -61,17 +62,17 @@ Si el archivo se abre como texto, ejecutar `python3 install.py` en esa carpeta. 
 
 ## 🕹️ Abrir desde Steam
 
-1. En modo Escritorio, abrir **Más (•••) → Agregar a Steam**. La acción aparece mientras Deck Library no tenga un acceso ni esté pendiente de agregar.
-2. Si Steam está abierto, los cambios quedan en el aviso de pendientes. Cerrar Steam una vez para guardarlos.
+1. En modo Escritorio, abrir **Ajustes → Herramientas → Accesos a Deck Library** y agregarla a Steam.
+2. Si Steam está abierto, el cambio espera a que se cierre.
 3. Volver al **modo Juego**, buscar **Deck Library** en Steam y pulsar **Jugar**.
 
 Para agregar un juego, abrir su carátula y elegir **Agregar a Steam**. Después se puede ejecutar directamente desde Steam.
 
-**Controles:** palanca izquierda/cruceta para moverse · derecha para desplazar · gatillos superiores para cambiar pestañas. La barra inferior indica los botones de confirmar, volver y teclado según el mando elegido. También funcionan la pantalla táctil y el trackpad.
+**Controles:** palanca izquierda o cruceta para moverse · A para elegir · B para volver · X para buscar · Y para favoritos · L1/R1 para cambiar de sección · SELECT para plegar el menú. La barra inferior muestra los botones de Xbox, PlayStation o Nintendo. También funcionan la pantalla táctil y el trackpad.
 
 ## 🔄 ¿Ya está instalado?
 
-Abrir Deck Library en **modo Escritorio**. Las actualizaciones se comprueban automáticamente; **Actualizaciones** muestra el estado y las novedades desplegables. Las preferencias están en **Ajustes → Actualizaciones automáticas**. La instalación automática de la app está activada por defecto en modo Escritorio; volver a abrirla después de instalar. También se puede ejecutar el instalador nuevo: conserva la biblioteca, los perfiles y la configuración.
+Abrir Deck Library en **modo Escritorio** y mirar **Actualizaciones**. Con las actualizaciones automáticas activadas, la versión nueva se instala sola; cerrar la app y volver a abrirla. También se puede ejecutar el instalador de la última versión. Se conservan la biblioteca, los perfiles, los ajustes y la cuenta.
 
 El icono de la app y del escritorio se actualiza con la instalación. El arte oficial antiguo de Steam se renueva automáticamente; las imágenes personalizadas y las elecciones manuales pendientes se conservan. Los cambios de Steam se guardan al cerrar Steam, con respaldo.
 
@@ -90,6 +91,6 @@ Hace falta una cuenta para publicar o valorar ajustes comunitarios. La bibliotec
 
 [Documentación](docs/README.md) · [Imágenes para compartir](https://github.com/GonzaCass/deck-library/tree/main/promo) · [Ports y requisitos](docs/PORTS.md) · [Perfiles](docs/PRESETS.md) · [Novedades](docs/CHANGELOG.md) · [Validación](docs/VALIDATION.md)
 
-**Más → Ayuda → Reportar un problema** permite revisar un diagnóstico y exportar un ZIP para adjuntar a un [issue de GitHub](https://github.com/GonzaCass/deck-library/issues). El envío al proyecto es opcional. Revisar su contenido antes de compartirlo.
+¿Hay un problema? **Solicitudes → Avisar de un problema** lo envía desde la app. También se puede abrir un [reporte en GitHub](https://github.com/GonzaCass/deck-library/issues).
 
 [Licencia MIT](LICENSE). Proyecto independiente, sin afiliación con Valve ni con los emuladores o ports integrados.

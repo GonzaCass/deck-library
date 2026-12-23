@@ -1,31 +1,29 @@
-# Screenshots — 1.5.0
+# Screenshots — 2.0.0
 
-Captured from Deck Library at 1280×800 with a temporary library, fictional games,
-original vector covers and sample update metadata. The DEMO label identifies the
-fixtures; the images do not represent gameplay validation or a personal library.
+Captured at 1280×800 with a temporary library of fictional games, original vector
+covers and sample update data. **Get ports** shows the public catalog and its covers.
+The images do not represent gameplay validation or a personal library.
 
 ## English
 
-[Home](../assets/screenshots/en/home.png) · [Library](../assets/screenshots/en/library.png) · [Game profiles](../assets/screenshots/en/game.png) · [Updates](../assets/screenshots/en/updates.png) · [Settings](../assets/screenshots/en/settings.png) · [Menu](../assets/screenshots/en/menu.png)
+[Home](../assets/screenshots/en/home.png) · [My games](../assets/screenshots/en/library.png) · [Get ports](../assets/screenshots/en/ports.png) · [Game page](../assets/screenshots/en/game.png) · [Updates](../assets/screenshots/en/updates.png) · [Send from PC](../assets/screenshots/en/sync.png) · [Requests](../assets/screenshots/en/requests.png) · [Settings](../assets/screenshots/en/settings.png) · [Tools](../assets/screenshots/en/tools.png)
 
 ## Español
 
-Capturas de la app a 1280×800 con una biblioteca temporal, juegos ficticios,
-carátulas vectoriales originales y datos de actualización de ejemplo. La etiqueta
-DEMO identifica esos datos; las imágenes no representan pruebas de juego ni una
+Capturas a 1280×800 con una biblioteca temporal de juegos ficticios, carátulas
+vectoriales originales y datos de actualización de ejemplo. **Conseguir ports** muestra
+el catálogo público y sus carátulas. Las imágenes no representan pruebas de juego ni una
 biblioteca personal.
 
-[Inicio](../assets/screenshots/es/home.png) · [Biblioteca](../assets/screenshots/es/library.png) · [Perfiles](../assets/screenshots/es/game.png) · [Actualizaciones](../assets/screenshots/es/updates.png) · [Ajustes](../assets/screenshots/es/settings.png) · [Menú](../assets/screenshots/es/menu.png)
+[Inicio](../assets/screenshots/es/home.png) · [Mis juegos](../assets/screenshots/es/library.png) · [Conseguir ports](../assets/screenshots/es/ports.png) · [Ficha del juego](../assets/screenshots/es/game.png) · [Actualizaciones](../assets/screenshots/es/updates.png) · [Pasar desde la PC](../assets/screenshots/es/sync.png) · [Solicitudes](../assets/screenshots/es/requests.png) · [Ajustes](../assets/screenshots/es/settings.png) · [Herramientas](../assets/screenshots/es/tools.png)
 
 ## Reproduce
 
-From the repository, with Python, GTK 3/PyGObject and a disposable X11 display:
+From the repository, on Linux with Python, Node and `rsvg-convert`:
 
 ```sh
-xvfb-run -a -s "-screen 0 1280x800x24" python3 tools/preview_console.py dist/screens-en --all-pages --language en
-xvfb-run -a -s "-screen 0 1280x800x24" python3 tools/preview_console.py dist/screens-es --all-pages --language es
+cd deck-ui && npm ci && npm run build && cd ..
+python3 tools/preview_ui.py --language en --port 47832 &   # prints the port and token
+python3 tools/preview_ui.py --language es --port 47831 &
+cd deck-ui && node scripts/capture.mjs en=47832:TOKEN es=47831:TOKEN
 ```
-
-The preview uses a temporary store, mocks installation and launching, and makes no
-community requests. The default fixtures need no network or game files. The six
-main screens per language are selected from this larger capture set.

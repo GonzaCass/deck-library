@@ -21,26 +21,27 @@
 
 ## 🎮 One place for your games
 
-- **Library:** discover EmuDeck games, installed ports and Prism Launcher instances, with portrait covers and platform filters.
-- **Ports:** browse, install and update supported projects. Check original-file requirements and choose missing files during setup.
-- **Windows compatibility:** inspect runtime components, prepare missing dependencies in the game’s prefix and use Proton recommendations from confirmed profiles. [Details](docs/COMPATIBILITY.md).
-- **Game settings:** compare compact profiles, expand their details and apply changes with a backup.
-- **Community:** share per-game settings, ratings and comments from the app.
-- **Validated games:** gameplay reports tied to a repository and version, with known limitations. Compare alternative ports from the catalog and check whether the installed variant was tested.
-- **Help:** follow the first-use guide and prepare a bug report.
-- **Steam:** add individual games or Deck Library itself, with artwork and controller navigation in Gaming Mode.
+- **My games:** EmuDeck games, installed ports and Prism Launcher instances, with covers and filters by console.
+- **Get ports:** browse, install and update supported projects. Each port says which files it needs, where they go and what is missing.
+- **Send from PC:** receive games and saves over the home network with [Deckstop for Windows](docs/DECKSTOP.md).
+- **Requests:** ask for a game or a port and report problems from the app.
+- **Game page:** profiles, covers, Steam shortcut, controller, files and repairs for each game. [Windows compatibility](docs/COMPATIBILITY.md).
+- **Tools:** extract ISO and NUP files, convert XCI or NSP, find duplicates and manage folders and Steam shortcuts.
 
-Gameplay reports are under **More (•••) → Verified**. The guide and bug reports are under **More → Help**. Community profiles are inside each game; registration and sign-in are under **Account**. Game-specific repairs appear in the game details.
-
-![Library with fictional demo games](assets/screenshots/en/library.png)
+![Home with fictional demo games](assets/screenshots/en/home.png)
 
 <details>
-<summary>See the game settings view</summary>
+<summary>More screenshots</summary>
 
-![Game settings with fictional demo artwork](assets/screenshots/en/game.png)
+![My games](assets/screenshots/en/library.png)
 
+![Get ports](assets/screenshots/en/ports.png)
 
-![Update notes with fictional demo data](assets/screenshots/en/updates.png)
+![Game page](assets/screenshots/en/game.png)
+
+![Requests](assets/screenshots/en/requests.png)
+
+![Tools](assets/screenshots/en/tools.png)
 
 </details>
 
@@ -48,10 +49,10 @@ Gameplay reports are under **More (•••) → Verified**. The guide and bug 
 
 1. Switch the Deck to **Desktop Mode** and download the archive from [the latest release](https://github.com/GonzaCass/deck-library/releases/latest).
 2. Extract it, open the folder and double-click **Instalar.sh**. Choose **Run**.
-3. Complete the setup assistant and review the detected games.
-4. On first launch, Deck Library asks whether to add a desktop shortcut, pin it to the task bar and add it to Steam. This can be changed later in **Settings → Deck Library shortcuts**.
+3. Open **Deck Library** and choose **Find my games**.
+4. To change the desktop, task bar and Steam shortcuts, open **Settings → Tools → Deck Library shortcuts**.
 
-If the file opens as text, run `python3 install.py` in that folder. Requires Python 3.11+ and GTK 3/PyGObject. No sudo or pip installation is needed on the validated Steam Deck setup.
+If the file opens as text, run `python3 install.py` in that folder. Requires Python 3.11+, included in SteamOS, and 600 MB of free space. No sudo or pip installation is needed on the validated Steam Deck setup.
 
 ## 🎬 Video tutorial
 
@@ -61,17 +62,17 @@ If the file opens as text, run `python3 install.py` in that folder. Requires Pyt
 
 ## 🕹️ Use it from Steam
 
-1. In Desktop Mode, open **More (•••) → Add to Steam**. This action appears only while Deck Library has no shortcut or pending addition.
-2. If Steam is open, changes stay in the pending banner. Exit Steam once to save them.
+1. In Desktop Mode, open **Settings → Tools → Deck Library shortcuts** and add it to Steam.
+2. If Steam is open, the change waits until Steam closes.
 3. Return to **Gaming Mode**, find **Deck Library** in Steam and press **Play**.
 
 To add a game instead, open its cover and choose **Add to Steam**. Each game can then launch directly from Steam.
 
-**Controls:** left stick/D-pad to move · right stick to scroll · bumpers to change tabs. The bottom bar shows confirm, back and keyboard buttons for the selected controller layout. Touch and trackpad also work.
+**Controls:** left stick or D-pad to move · A to select · B to go back · X to search · Y for favorites · L1/R1 to change section · SELECT to fold the menu. The bottom bar shows the buttons for Xbox, PlayStation or Nintendo controllers. Touch and trackpad also work.
 
 ## 🔄 Already installed?
 
-Open Deck Library in **Desktop Mode**. Update checks run automatically; **Updates** shows their status and expandable release notes. Preferences are under **Settings → Automatic updates**. Automatic app installation is enabled by default in Desktop Mode; reopen the app after installation. Re-running the latest installer is also supported and keeps the library, profiles and settings.
+Open Deck Library in **Desktop Mode** and look at **Updates**. With automatic updates on, the new version installs by itself; close the app and open it again. Running the installer from the latest release does the same. The library, profiles, settings and account are kept.
 
 The app and desktop icon update with the installation. Previous official Steam artwork is refreshed automatically; custom images and pending manual choices stay intact. Steam changes are saved when Steam closes, with backups.
 
@@ -90,6 +91,6 @@ An account is needed to publish or rate community settings. The local library an
 
 [Documentation](docs/README.md) · [Promo images](https://github.com/GonzaCass/deck-library/tree/main/promo) · [Ports and requirements](docs/PORTS.md) · [Profiles](docs/PRESETS.md) · [Release notes](docs/CHANGELOG.md) · [Validation](docs/VALIDATION.md)
 
-Found a problem? **More → Help → Report a problem** prepares a redacted diagnostic preview and a ZIP to attach to a [GitHub issue](https://github.com/GonzaCass/deck-library/issues). Sending diagnostics to the project is optional. Review the contents before sharing.
+Found a problem? **Requests → Report a problem** sends it from the app. A [GitHub issue](https://github.com/GonzaCass/deck-library/issues) also works.
 
 [MIT license](LICENSE). Independent project; not affiliated with Valve or the emulator and port projects it integrates.

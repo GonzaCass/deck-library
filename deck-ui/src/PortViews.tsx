@@ -36,7 +36,7 @@ export function PortCard({ port, job, onOpen }: { port: CatalogPort; job?: PortJ
     <button type="button" className="port-card-rich port-card-button" style={{ ['--card-accent' as string]: platformAccent(port.platform) }} onClick={() => onOpen(port)}>
       <PortCoverThumb title={title} platform={port.platform} src={portCoverSrc(port)} />
       <span className="port-card-body">
-        <span className="port-platform-label"><ConsoleIcon platform={port.platform} size={14} /> {port.platform}</span>
+        <span className="port-platform-label"><ConsoleIcon platform={port.platform} size={14} /> {port.platform === 'Otros' ? L('Otros', 'Other') : port.platform}</span>
         <strong className="port-card-title">{title}</strong>
         {portVariant(port) && <span className="port-card-name">{portVariant(port)}</span>}
         <span className={`port-card-state ${job?.status === 'running' ? 'busy' : waiting ? 'warn' : port.installed ? 'ok' : ''}`}>
@@ -203,7 +203,7 @@ export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card port-page" role="dialog" aria-modal="true" aria-label={portTitle(port)} ref={box} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
-          <span className="port-platform-label"><ConsoleIcon platform={port.platform} size={16} /> {port.platform}{port.installed_tag && ` · ${port.installed_tag}`}</span>
+          <span className="port-platform-label"><ConsoleIcon platform={port.platform} size={16} /> {port.platform === 'Otros' ? L('Otros', 'Other') : port.platform}{port.installed_tag && ` · ${port.installed_tag}`}</span>
           <button type="button" className="console-picker-btn" data-close onClick={onClose}><X size={14} /> {L('Cerrar', 'Close')}</button>
         </div>
         <div className="modal-hero">

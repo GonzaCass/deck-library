@@ -1,5 +1,13 @@
 # Interfaz y modo Juego
 
+## 2.0.0 — Interfaz renovada
+
+El menú lateral reúne Inicio, Mis juegos, Conseguir ports, Actualizaciones, Pasar desde la PC, Solicitudes y Ajustes. SELECT lo pliega y deja solo los iconos; L1 y R1 cambian de sección. Emuladores, EmuDeck / ES-DE, BIOS y partidas y Herramientas están dentro de Ajustes.
+
+La ficha de cada juego muestra Jugar, el acceso de Steam, la carátula, la carpeta, los perfiles y las acciones de ese juego. La de cada port indica qué archivos pide, cuáles se encontraron y dónde va cada uno. **Solicitudes** permite pedir juegos y ports, leer respuestas y avisar de problemas.
+
+La interfaz está en `deck-ui` (React y Tauri) y usa `deck_library/ui_bridge.py` para trabajar con la biblioteca. Las [capturas en español e inglés](SCREENSHOTS.md) corresponden a esta versión.
+
 ## 1.5.0 — Interfaz de consola
 
 Inicio reúne el juego reciente y las carátulas de la biblioteca. La navegación superior muestra Inicio, Biblioteca, Ports, Actualizaciones, Solicitudes, Herramientas y Ajustes. **Más (•••)** contiene Verificados, Ayuda y **Agregar a Steam**; esta última acción se oculta cuando el acceso existe, está pendiente o la app se ejecuta en modo Juego.
@@ -8,7 +16,7 @@ Las fichas de juegos y ports usan encabezados y secciones fijas. Instalar conser
 
 **Actualizaciones** contiene versiones, progreso y novedades del autor. Las notas tienen un área visible y desplazable; la publicación original y la acción de actualizar se centran a la derecha de la tarjeta. Las preferencias están en **Ajustes → Actualizaciones automáticas**, al principio de Ajustes, y se guardan al cambiar cada interruptor.
 
-Las [capturas en español e inglés](SCREENSHOTS.md) corresponden a esta versión. Las secciones siguientes documentan etapas anteriores y pueden describir una organización ya reemplazada.
+Las secciones siguientes documentan etapas anteriores y pueden describir una organización ya reemplazada.
 
 
 ## Vista actual (1.4.7)
