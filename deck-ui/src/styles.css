@@ -152,7 +152,7 @@ body,
   font: 600 0.84rem/1.15 var(--font-body);
   cursor: pointer;
   text-align: left;
-  transition: background 110ms ease, color 110ms ease, border-color 110ms ease, transform 110ms ease;
+  transition: background 170ms ease, color 170ms ease, border-color 170ms ease, transform 170ms ease;
 }
 
 .sidebar-item:hover {
@@ -215,7 +215,7 @@ body,
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: border-color 110ms ease, background 110ms ease;
+  transition: border-color 170ms ease, background 170ms ease;
 }
 
 .sidebar-storage:hover {
@@ -457,7 +457,7 @@ body,
   background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--line);
   cursor: pointer;
-  transition: border-color 110ms ease, background 110ms ease;
+  transition: border-color 170ms ease, background 170ms ease;
 }
 
 .sync-check-card.checked {
@@ -562,7 +562,7 @@ body,
   height: 100%;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 110ms linear;
+  transition: opacity 170ms linear;
 }
 .ambient-cover.on { opacity: 0.26; }
 [data-theme='light'] .ambient-cover.on { opacity: 0.2; }
@@ -665,7 +665,7 @@ body,
   color: var(--dim);
   font: 600 0.88rem/1 var(--font-body);
   cursor: pointer;
-  transition: transform 110ms var(--spring), color 110ms ease, background 110ms ease;
+  transition: transform 170ms var(--spring), color 170ms ease, background 170ms ease;
 }
 
 .nav-tab:hover {
@@ -712,7 +712,7 @@ body,
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--line);
   color: var(--dim);
-  transition: border-color 110ms ease, width 110ms var(--spring);
+  transition: border-color 170ms ease, width 170ms var(--spring);
 }
 
 .search-pill:focus-within {
@@ -763,13 +763,18 @@ body,
 }
 
 .page-enter {
-  animation: pageIn 130ms ease-out both;
+  --enter: translate3d(0, 14px, 0);
+  animation: pageIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+.main-viewport[data-enter='next'] .page-enter { --enter: translate3d(44px, 0, 0); }
+.main-viewport[data-enter='prev'] .page-enter { --enter: translate3d(-44px, 0, 0); }
+.main-viewport[data-enter='in'] .page-enter { --enter: scale(0.965); }
+.main-viewport[data-enter='out'] .page-enter { --enter: scale(1.03); }
 
 @keyframes pageIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: var(--enter);
   }
   to {
     opacity: 1;
@@ -829,7 +834,7 @@ body,
   color: var(--dim);
   font: 600 0.82rem/1 var(--font-body);
   cursor: pointer;
-  transition: background 110ms ease, color 110ms ease, transform 110ms ease;
+  transition: background 170ms ease, color 170ms ease, transform 170ms ease;
 }
 
 .segment-btn:hover {
@@ -866,7 +871,7 @@ body,
   color: var(--text);
   font: 600 0.83rem/1 var(--font-body);
   cursor: pointer;
-  transition: border-color 110ms ease, background 110ms ease;
+  transition: border-color 170ms ease, background 170ms ease;
 }
 
 [data-theme='light'] .console-picker-btn {
@@ -919,7 +924,7 @@ body,
   font: 600 0.83rem/1 var(--font-body);
   cursor: pointer;
   text-align: left;
-  transition: background 110ms ease;
+  transition: background 170ms ease;
 }
 
 .console-picker-item:hover {
@@ -987,12 +992,12 @@ body,
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
   will-change: transform;
   transform: translate3d(0, 0, 0);
-  transition: transform 110ms var(--ease-out), border-color 110ms ease;
+  transition: transform 170ms var(--ease-out), border-color 170ms ease;
 }
 
 .game-card:hover .cover-frame,
-.game-card.focused .cover-frame {
-  transform: translate3d(0, -4px, 0) scale(1.015);
+.game-card[data-focused] .cover-frame {
+  transform: translate3d(0, -4px, 0) scale(1.035);
   border-color: var(--card-accent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--card-accent) 55%, transparent),
@@ -1138,10 +1143,10 @@ body,
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
   opacity: 0;
   transform: translateY(4px);
-  transition: opacity 110ms ease, transform 110ms ease;
+  transition: opacity 170ms ease, transform 170ms ease;
 }
 
-.game-card.focused .cover-play-pill,
+.game-card[data-focused] .cover-play-pill,
 .game-card:hover .cover-play-pill {
   opacity: 1;
   transform: translateY(0) scale(1);
@@ -1205,7 +1210,7 @@ body,
   color: var(--text);
   font: 600 0.86rem/1 var(--font-body);
   cursor: pointer;
-  transition: transform 110ms var(--spring), border-color 110ms ease, background 110ms ease;
+  transition: transform 170ms var(--spring), border-color 170ms ease, background 170ms ease;
 }
 
 .back-pill:hover {
@@ -1321,7 +1326,7 @@ body,
   color: var(--text);
   font: 700 0.92rem/1 var(--font-display);
   cursor: pointer;
-  transition: transform 110ms var(--spring), background 110ms ease, border-color 110ms ease;
+  transition: transform 170ms var(--spring), background 170ms ease, border-color 170ms ease;
 }
 
 .btn-tactile:hover {
@@ -1409,7 +1414,7 @@ body,
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: transform 110ms var(--spring), border-color 110ms ease, background 110ms ease;
+  transition: transform 170ms var(--spring), border-color 170ms ease, background 170ms ease;
 }
 
 .profile-card:hover {
@@ -1512,10 +1517,11 @@ body,
   background: var(--surface);
   border: 1px solid var(--line);
   contain: layout style;
-  transition: transform 110ms var(--ease-out), border-color 110ms ease;
+  transition: transform 170ms var(--ease-out), border-color 170ms ease;
 }
 
-.port-card-rich:hover {
+.port-card-rich:hover,
+.port-card-rich[data-focused] {
   transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--card-accent, var(--accent-cyan)) 70%, var(--line));
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.36);
@@ -1592,7 +1598,7 @@ body,
   border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
-  transition: transform 110ms var(--spring), border-color 110ms ease;
+  transition: transform 170ms var(--spring), border-color 170ms ease;
 }
 
 .port-card:hover {
@@ -1681,7 +1687,7 @@ body,
   cursor: pointer;
   display: flex;
   align-items: center;
-  transition: background 110ms ease;
+  transition: background 170ms ease;
 }
 
 .toggle-switch.on {
@@ -1694,7 +1700,7 @@ body,
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: transform 110ms var(--spring);
+  transition: transform 170ms var(--spring);
 }
 
 .toggle-switch.on .toggle-knob {
@@ -1828,7 +1834,7 @@ body,
   color: #fff;
   font: 600 0.88rem/1 var(--font-body);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52), 0 0 24px rgba(34, 211, 238, 0.24);
-  animation: toastIn 140ms var(--spring) both;
+  animation: toastIn 240ms var(--spring) both;
 }
 
 @keyframes toastIn {
@@ -1900,7 +1906,7 @@ body,
   color: var(--dim);
   font-size: 0.72rem;
   cursor: pointer;
-  transition: transform 110ms ease, border-color 110ms ease;
+  transition: transform 170ms ease, border-color 170ms ease;
 }
 
 .cover-candidate-card:hover {
@@ -1992,7 +1998,7 @@ body,
   color: var(--dim);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 110ms ease, color 110ms ease, border-color 110ms ease;
+  transition: background 170ms ease, color 170ms ease, border-color 170ms ease;
 }
 
 .sidebar-collapse-btn:hover {
@@ -2130,7 +2136,7 @@ h1.top-section-title { margin: 0; }
 .port-note { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(250, 204, 21, 0.1); border: 1px solid rgba(250, 204, 21, 0.35); }
 
 /* Folded menu */
-.deck-shell { transition: grid-template-columns 110ms var(--ease-out); }
+.deck-shell { transition: grid-template-columns 170ms var(--ease-out); }
 .deck-shell.sidebar-rail { grid-template-columns: 72px minmax(0, 1fr); }
 .sidebar-rail .sidebar-brand { flex-direction: column; padding: 2px 0 10px; }
 .sidebar-rail .brand-title, .sidebar-rail .sidebar-item-left > span, .sidebar-rail .sidebar-footer { display: none; }
@@ -2265,3 +2271,17 @@ textarea.tool-input { resize: vertical; }
 .deckstop-pill.aside { display: none; }
 .bottom-bar:has(.job-pill) .hints-group { flex-wrap: nowrap; overflow: hidden; min-width: 0; }
 .bottom-bar:has(.job-pill) .hint-item { flex: none; }
+
+/* Movement: the frame around the selected control, the mark of the current section and dialogs. */
+.focus-ring { position: fixed; left: 0; top: 0; z-index: 900; box-sizing: border-box; border: 3px solid var(--accent-cyan); pointer-events: none; opacity: 0; will-change: transform; contain: layout style; transition: opacity 140ms ease; }
+.focus-ring.on { opacity: 1; }
+[data-nav='keys'] :focus, [data-nav='keys'] :focus-visible, [data-nav='keys'] .game-card:focus .cover-frame { outline: none !important; }
+.sidebar-nav { position: relative; }
+.sidebar-nav .sidebar-item { position: relative; z-index: 1; }
+.sidebar-nav .sidebar-item.active { background: transparent; border-color: transparent; box-shadow: none; }
+.nav-glider { position: absolute; left: 0; right: 0; top: 0; height: 0; border-radius: 11px; background: linear-gradient(135deg, rgba(2, 132, 199, 0.92), rgba(79, 70, 229, 0.92)); border: 1px solid rgba(125, 211, 252, 0.35); transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.modal-backdrop { animation: fadeIn 160ms ease-out both; }
+.modal-card { animation: dialogIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+[data-ghost], [data-ghost] .modal-card { animation: none; pointer-events: none; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dialogIn { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.97); } to { opacity: 1; transform: none; } }

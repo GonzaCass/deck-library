@@ -77,7 +77,7 @@ test('library filters, search and the game page', async ({ page }) => {
   await expect(cards.filter({ hasText: 'Donkey Kong Bananza' })).toHaveCount(0);
   await page.getByPlaceholder('Buscar juegos y ports…').fill('');
   await cards.filter({ hasText: 'Donkey Kong Bananza' }).first().click();
-  await expect(page.getByRole('button', { name: 'Jugar', exact: true })).toBeFocused();
+  await expect(page.locator('.detail-page').getByRole('button', { name: 'Jugar', exact: true })).toBeFocused();
   await expect(page.getByRole('button', { name: /Steam/ })).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -229,5 +229,55 @@ test('names are shown whole', async ({ page }) => {
     return boxes.some((a, i) => boxes.slice(i + 1).some((b) => a.bottom - b.top > 1 && b.bottom - a.top > 1 && a.right - b.left > 1 && b.right - a.left > 1));
   }).map((card) => card.textContent));
   expect(overlaps).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('updates: the card is selected, its button is reached and the frame follows', async ({ page }) => {
+  const update = (n: number) => ({ id: `u${n}`, kind: 'port', name: `Demo ${n}`, installed: 'v1', latest: 'v2', repository: `demo/port${n}`, notes: 'Cambios', label: '', page: '', can_update: true });
+  await page.route('**/api/state*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), updates_count: 4, updates_items: [1, 2, 3, 4].map(update) } });
+  });
+  await open(page);
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('e');
+  await expect(page.getByRole('heading', { level: 1, name: 'Actualizaciones' })).toBeVisible();
+  const cards = page.locator('[data-card]');
+  await expect(cards.first()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(cards.first().getByRole('button', { name: 'Actualizar' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(cards.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(cards.nth(3)).toBeFocused();
+  await page.waitForTimeout(500);
+  const [ring, card] = [await page.locator('.focus-ring.on').boundingBox(), await cards.nth(3).boundingBox()];
+  expect(Math.abs(ring!.x - card!.x) + Math.abs(ring!.y - card!.y)).toBeLessThan(12);
+  await page.screenshot({ path: 'e2e/results/updates-selected.png' });
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('Demo 4');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-ghost]')).toHaveCount(0);
+  await expect(cards.nth(3)).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('a game is left at the same place, and nothing that can be clicked is out of reach', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('e');
+  await expect(page.locator('.game-card').first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const game = await page.evaluate(() => (document.activeElement as HTMLElement).dataset.game);
+  expect(game).toBeTruthy();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.detail-page')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator(`[data-game="${game}"]`)).toBeFocused();
+  for (const name of SECTIONS) {
+    await section(page, name);
+    const lost = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main *')].filter((el) => getComputedStyle(el).cursor === 'pointer' && el.getBoundingClientRect().width
+      && !el.closest('button, summary, a[href], input, select, label, [tabindex="0"]')).map((el) => el.className));
+    expect(lost, name).toEqual([]);
+  }
   expect(problems).toEqual([]);
 });

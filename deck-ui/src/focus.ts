@@ -1,6 +1,30 @@
 import type { DeckAction } from './gamepad';
+import { glideTo, showRing, whenFocusIsLost } from './motion';
 
-const REACHABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"]';
+const REACHABLE = 'button:not([disabled]), summary, a[href], input:not([disabled]), select:not([disabled]), [tabindex="0"]';
+
+/** What was selected before, newest last: closing a dialog returns there. */
+const visited: HTMLElement[] = [];
+function select(el: HTMLElement) {
+  el.focus({ preventScroll: true });
+  if (visited[visited.length - 1] !== el) visited.push(el);
+  if (visited.length > 12) visited.shift();
+  glideTo(el);
+}
+
+const usable = (el: HTMLElement | null | undefined): el is HTMLElement => Boolean(el?.isConnected && !(el as HTMLButtonElement).disabled && el.getBoundingClientRect().width);
+whenFocusIsLost(() => {
+  const root = scope();
+  for (let i = visited.length - 1; i >= 0; i -= 1) {
+    const el = [visited[i], visited[i].closest<HTMLElement>('[data-card]')].find((x) => usable(x) && root.contains(x));
+    if (el) { visited.length = i + 1; el.focus({ preventScroll: true }); return; }
+  }
+});
+window.addEventListener('focusin', (e) => {
+  const el = e.target as HTMLElement;
+  if (el !== document.body && visited[visited.length - 1] !== el) visited.push(el);
+  if (visited.length > 12) visited.shift();
+});
 
 /** The open dialog on top, or the whole window. Focus never leaves a dialog. */
 function scope(): HTMLElement {
@@ -17,23 +41,52 @@ function reachable(root: HTMLElement): HTMLElement[] {
 
 export function focusFirst(root: ParentNode | null = scope().querySelector('main') ?? scope()) {
   const first = root?.querySelector<HTMLElement>(`[data-first]:not([disabled])`) ?? root?.querySelector<HTMLElement>(REACHABLE);
-  first?.focus();
+  if (first) select(first);
   return Boolean(first);
+}
+
+/** After changing section with the controller, select its first card as soon as there is one. */
+let waiting = 0;
+export function focusContent(game = '') {
+  window.clearInterval(waiting);
+  const before = document.activeElement;
+  let tries = 0;
+  const look = () => {
+    tries += 1;
+    if (document.querySelector('[role="dialog"]') || (tries > 1 && document.activeElement !== before && document.activeElement !== document.body)) { window.clearInterval(waiting); return; }
+    const main = document.querySelector<HTMLElement>('main');
+    const card = (game && main?.querySelector<HTMLElement>(`[data-game="${CSS.escape(game)}"]`)) || main?.querySelector<HTMLElement>('[data-first]:not([disabled]), .game-card, [data-card], .port-card-button');
+    if (card) { select(card); window.clearInterval(waiting); }
+    else if (tries > 10) { window.clearInterval(waiting); focusFirst(main); }
+  };
+  waiting = window.setInterval(look, 80);
+  look();
 }
 
 /** Move the focus to the nearest control in a direction. Returns false when there is none. */
 export function moveFocus(dir: Extract<DeckAction, 'left' | 'right' | 'up' | 'down'>): boolean {
-  document.documentElement.dataset.nav = 'keys';
+  showRing();
+  window.clearInterval(waiting);
   const root = scope();
   const active = document.activeElement as HTMLElement | null;
   if (!active || active === document.body || !root.contains(active)) return focusFirst(root.querySelector('main') ?? root);
-  const from = active.getBoundingClientRect();
+  // A card with buttons is one stop: right goes into its buttons, left comes back to the card.
+  const card = active.closest<HTMLElement>('[data-card]');
+  if (card) {
+    const stops = [card, ...reachable(card)];
+    const at = stops.indexOf(active);
+    const next = dir === 'right' ? stops[at + 1] : dir === 'left' && at > 0 ? stops[at - 1] : undefined;
+    if (next) { select(next); return true; }
+  }
+  const from = (card ?? active).getBoundingClientRect();
   const across = dir === 'left' || dir === 'right';
   const forward = dir === 'right' || dir === 'down';
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
   for (const el of reachable(root)) {
     if (el === active || el.contains(active) || active.contains(el)) continue;
+    const inside = el.closest('[data-card]');
+    if (inside && inside !== el) continue;
     const to = el.getBoundingClientRect();
     const gap = across ? (forward ? to.left - from.right : from.left - to.right) : forward ? to.top - from.bottom : from.top - to.bottom;
     if (gap < -4) continue;
@@ -44,9 +97,6 @@ export function moveFocus(dir: Extract<DeckAction, 'left' | 'right' | 'up' | 'do
     if (score < bestScore) { bestScore = score; best = el; }
   }
   if (!best) return false;
-  best.focus({ preventScroll: true });
-  best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  select(best);
   return true;
 }
-
-window.addEventListener('pointerdown', () => { delete document.documentElement.dataset.nav; });

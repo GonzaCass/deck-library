@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -97,7 +97,8 @@ import {
 } from './EcosystemViews';
 import { SyncSection } from './SyncView';
 import { type DeckAction, useDeckControls } from './gamepad';
-import { focusFirst, moveFocus } from './focus';
+import { focusContent, focusFirst, moveFocus } from './focus';
+import { changePage, fadeClosedDialogs, placeGlider, showRing } from './motion';
 import { L, STRINGS, setLang } from './i18n';
 import { AmbientCover, ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
 import { RequestsSection } from './RequestsView';
@@ -368,10 +369,28 @@ export default function App() {
       ? platformAccent(heroGame.platform, heroGame.accent)
       : '#3b82f6';
 
+  /** The section the player is heading to, while the current page is still fading out. */
+  const [heading, setHeading] = useState<TabId | null>(null);
+  const place = useRef<TabId>(tab);
+  place.current = heading ?? tab;
+  const byKeys = useRef(false);
+  const back = useRef({ game: '', top: 0 });
   const switchTab = useCallback((next: TabId) => {
     sound.tabWhoosh();
-    setSelectedGameId(null);
-    setTab(next);
+    const order = [...TABS, ...ADVANCED];
+    const forward = order.indexOf(next) >= order.indexOf(place.current);
+    place.current = next;
+    setHeading(next);
+    changePage(forward ? 'next' : 'prev', () => {
+      back.current.game = '';
+      setSelectedGameId(null);
+      setTab(next);
+      setHeading(null);
+    }, () => {
+      document.querySelector('.main-viewport')?.scrollTo(0, 0);
+      if (byKeys.current) focusContent();
+      byKeys.current = false;
+    });
   }, []);
 
   const handlePlay = useCallback(
@@ -752,6 +771,11 @@ export default function App() {
     void updatePref({ sidebar_visible: next });
   }, [sidebarVisible, updatePref]);
 
+  const closeGame = useCallback(() => {
+    sound.backSwoop();
+    changePage('out', () => { setHeading(null); setSelectedGameId(null); });
+  }, []);
+
   const handleDeckAction = useCallback(
     (action: DeckAction) => {
       if (screenOff) { setScreenOff(false); return; }
@@ -761,10 +785,13 @@ export default function App() {
         return;
       }
       if (action === 'tabPrev' || action === 'tabNext') {
-        const idx = TABS.indexOf(ADVANCED.includes(tab) ? 'settings' : tab);
+        const now = place.current;
+        const idx = TABS.indexOf(ADVANCED.includes(now) ? 'settings' : now);
         const next = TABS[(idx + (action === 'tabNext' ? 1 : TABS.length - 1)) % TABS.length];
         setSelectedPort(null);
         setSelectedUpdate(null);
+        showRing();
+        byKeys.current = true;
         switchTab(next);
         return;
       }
@@ -792,8 +819,7 @@ export default function App() {
           sound.backSwoop();
           dialogs[dialogs.length - 1].querySelector<HTMLElement>('[data-close]')?.click();
         } else if (selectedGame) {
-          sound.backSwoop();
-          setSelectedGameId(null);
+          closeGame();
         } else if (ADVANCED.includes(tab)) switchTab('settings');
         else if (tab !== 'home') switchTab('home');
         return;
@@ -803,13 +829,30 @@ export default function App() {
         if (game) void handleFavorite(game);
       }
     },
-    [handleFavorite, openJob, screenOff, selectedGame, state.library, switchTab, tab, toggleSidebar]
+    [closeGame, handleFavorite, openJob, screenOff, selectedGame, state.library, switchTab, tab, toggleSidebar]
   );
 
   useDeckControls(handleDeckAction);
   useEffect(() => {
-    if (selectedGameId) focusFirst(document.querySelector('.detail-page'));
+    const main = document.querySelector('.main-viewport');
+    if (selectedGameId) {
+      main?.scrollTo(0, 0);
+      focusFirst(document.querySelector('.detail-page'));
+    } else if (back.current.game) {
+      // Back in the list: same place, same game.
+      main?.scrollTo(0, back.current.top);
+      focusContent(back.current.game);
+      back.current.game = '';
+    }
   }, [selectedGameId]);
+  const glider = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  const shell = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    placeGlider(glider.current, !placed.current);
+    placed.current = true;
+  });
+  useEffect(() => (shell.current ? fadeClosedDialogs(shell.current) : undefined), [prefs.language]);
 
   const libraryPlatformOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -837,7 +880,7 @@ export default function App() {
     bios: L('BIOS y partidas', 'BIOS and saves'),
     tools: t.navTools,
   };
-  const activeSection: TabId = ADVANCED.includes(tab) ? 'settings' : tab;
+  const activeSection: TabId = ADVANCED.includes(place.current) ? 'settings' : place.current;
   const sectionIcons: Partial<Record<TabId, React.ReactNode>> = {
     home: <Home size={18} />,
     library: <Library size={18} />,
@@ -867,7 +910,8 @@ export default function App() {
   };
   const openGame = (id: string) => {
     sound.confirmChime();
-    setSelectedGameId(id);
+    back.current = { game: id, top: document.querySelector('.main-viewport')?.scrollTop ?? 0 };
+    changePage('in', () => { setHeading(null); setSelectedGameId(id); });
   };
   const gameCard = (game: GameItem) => (
     <button key={game.id} type="button" className="game-card" data-game={game.id} onClick={() => openGame(game.id)}>
@@ -883,6 +927,7 @@ export default function App() {
   return (
     <div
       key={prefs.language}
+      ref={shell}
       className={`deck-shell ${sidebarVisible ? '' : 'sidebar-rail'}`}
       data-theme={prefs.theme}
       data-animations={prefs.animations ? 'true' : 'false'}
@@ -913,6 +958,7 @@ export default function App() {
           </div>
 
           <nav className="sidebar-nav">
+            <span className="nav-glider" ref={glider} aria-hidden="true" />
             {TABS.map((id) => (
               <button
                 key={id}
@@ -1003,10 +1049,7 @@ export default function App() {
               <button
                 type="button"
                 className="back-pill"
-                onClick={() => {
-                  sound.backSwoop();
-                  setSelectedGameId(null);
-                }}
+                onClick={closeGame}
               >
                 <ChevronLeft size={16} /> {t.backToLibrary}
               </button>
@@ -1567,6 +1610,9 @@ export default function App() {
                       <article
                         key={item.id}
                         className="port-card-rich clickable"
+                        data-card
+                        tabIndex={0}
+                        aria-label={`${item.name}: ${L('ver los cambios', 'see what changed')}`}
                         style={{ ['--card-accent' as string]: '#38bdf8' }}
                         onClick={() => void handleOpenUpdateDetail(item)}
                       >
