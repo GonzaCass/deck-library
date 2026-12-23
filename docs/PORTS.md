@@ -50,7 +50,7 @@ Los ajustes de calidad parten de la pantalla de la Deck (1280×800, hasta 90 Hz)
 
 ## Spider-Man y Spider-Man 2: Enter Electro (PlayStation, recompilados)
 
-- **Hace falta:** el disco USA (SLUS-00875 y SLUS-01378) en formato BIN/ISO/CUE dentro de `~/Emulation/roms/psx`, y la BIOS europea SCPH-5502/5552 en `~/Emulation/bios` (se reconoce por su SHA-256, con cualquier nombre de archivo).
+- **Hace falta:** el disco USA (SLUS-00875 y SLUS-01378) en formato BIN/ISO/CUE dentro de `~/Emulation/roms/psx`, y la BIOS que declara cada versión del port en `~/Emulation/bios` (se reconoce por su SHA-256, con cualquier nombre de archivo). Las versiones actuales de los dos usan la SCPH-1001 de EE. UU.; Spider-Man 0.1.1 usaba la europea SCPH-5502/5552.
 - **Configurar:** verifica el disco, genera el código del juego, lo compila dentro del SDK de KDE (varios minutos) y deja el juego en `~/ports/SpiderManPSX` y `~/ports/SpiderMan2PSX`.
 - **Queda ajustado:** primer mando automático, supersampling 4× y corrección PGXP de geometría y texturas. Los mods de carga rápida y de CD del kit no se activan: Fast Loading acelera todo el juego mientras detecta una carga y Spider-Man lee el disco de forma continua, por lo que quedaba súper acelerado.
 - **Mejorar rendimiento** (botón de la tarjeta, solo si hay una versión nueva del parche): acelera el audio SPU y agrega el mod propio «Steam Deck display» con interpolación de cuadros (mezcla lineal) a la frecuencia de la pantalla y widescreen 16:10. En modo Juego conviene fijar 60 Hz o 90 Hz en el menú de rendimiento de Steam para ese juego. Requiere recompilar el kit.

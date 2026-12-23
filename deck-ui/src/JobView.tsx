@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Moon, Play, RefreshCw, TriangleAlert, X } from 'lucide-react';
-import { type PortJob, cancelPort, fetchJob } from './api';
+import { CheckCircle2, Eye, Moon, Play, RefreshCw, Send, TriangleAlert, X } from 'lucide-react';
+import { type PortJob, cancelPort, fetchJob, reportJob } from './api';
 import { focusFirst } from './focus';
+import { sound } from './audio';
 import { L } from './i18n';
 import { PortCoverThumb } from './parts';
 
@@ -27,11 +28,15 @@ export function JobBar({ job }: { job: PortJob }) {
 }
 
 /** One long task: the game, how far it is, its log and, at the end, how it went. */
-export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, onContinue }: {
+export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, onContinue, onRetry, onReported }: {
   job: PortJob; cover?: string; platform: string; onHide: () => void; onScreenOff: () => void; onPlay?: () => void; onContinue?: () => void;
+  onRetry?: () => void; onReported: (id: string) => void;
 }) {
   const [live, setLive] = useState<PortJob>(job);
   const [stopping, setStopping] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [preview, setPreview] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -52,6 +57,23 @@ export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, o
   useEffect(() => { if (log.current && follow.current) log.current.scrollTop = log.current.scrollHeight; }, [live.log]);
 
   const shown = live.status === job.status ? live : job;
+  const reported = job.reported || live.reported;
+  const report = async (send: boolean) => {
+    if (!send && preview) { setPreview(''); return; }
+    setProblem('');
+    setSending(send);
+    const { data, error } = await reportJob(job.repository, send);
+    setSending(false);
+    if (!data) {
+      sound.errorBuzz();
+      setProblem(error || L('No se pudo enviar el reporte.', 'The report could not be sent.'));
+    } else if (send) {
+      sound.doneChime();
+      onReported(data.id ?? '');
+    } else {
+      setPreview(data.content ?? '');
+    }
+  };
   const good = shown.status === 'done' || shown.status === 'needs_files';
   return (
     <div className="modal-backdrop job-backdrop">
@@ -64,14 +86,22 @@ export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, o
             </span>
             <h2>{job.name}</h2>
             <p role="status">{shown.message}</p>
+            {shown.reason && <p className="job-reason">{shown.reason}</p>}
             {running && <JobBar job={shown} />}
             <small>{running ? L('Tiempo', 'Time') : L('Duró', 'It took')} {clockOf(shown.elapsed ?? 0)}{running && typeof shown.percent === 'number' && ` · ${shown.percent} %`}</small>
           </div>
         </div>
         <div className="job-log" ref={log} tabIndex={0} aria-label={L('Registro', 'Log')}
           onScroll={(e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
-          {(live.log ?? []).map(([at, text], i) => <div key={i}><time>{clockOf(at)}</time><span>{text}</span></div>)}
+          {preview ? <pre>{preview}</pre> : (live.log ?? []).map(([at, text], i) => <div key={i}><time>{clockOf(at)}</time><span>{text}</span></div>)}
         </div>
+        {shown.status === 'error' && (
+          <p className="job-report" role="status">
+            {problem || (reported
+              ? `${L('Reporte enviado', 'Report sent')}: ${reported}.`
+              : L('El reporte lleva el error, el registro y la versión del sistema. No incluye juegos ni contraseñas.', 'The report has the error, the log and the system version. It includes no games or passwords.'))}
+          </p>
+        )}
         <div className="action-row">
           {running ? (
             <>
@@ -83,6 +113,13 @@ export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, o
             <>
               {onPlay && <button type="button" className="btn-tactile btn-play-glow" data-first onClick={onPlay}><Play size={16} fill="currentColor" /> {L('Jugar', 'Play')}</button>}
               {onContinue && <button type="button" className="btn-tactile btn-play-glow" data-first onClick={onContinue}>{L('Elegir el juego original', 'Choose the original game')}</button>}
+              {shown.status === 'error' && !reported && (
+                <>
+                  <button type="button" className="btn-tactile btn-accent-glow" data-first disabled={sending} onClick={() => void report(true)}><Send size={16} /> {sending ? L('Enviando…', 'Sending…') : L('Reportar el error', 'Report the error')}</button>
+                  <button type="button" className="btn-tactile" onClick={() => void report(false)}><Eye size={16} /> {preview ? L('Ver el registro', 'See the log') : L('Ver qué se envía', 'See what is sent')}</button>
+                </>
+              )}
+              {onRetry && <button type="button" className="btn-tactile" onClick={onRetry}><RefreshCw size={16} /> {L('Reintentar', 'Try again')}</button>}
               <button type="button" className="btn-tactile" data-close onClick={onHide}><X size={16} /> {L('Cerrar', 'Close')}</button>
             </>
           )}

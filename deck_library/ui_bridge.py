@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, cover_thumbs, ports, ui_jobs, ui_sound
+from . import __version__, bug_report, cover_thumbs, ports, ui_jobs, ui_sound
 from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 from .ui_community import Community
@@ -779,9 +779,19 @@ class BridgeState:
                 'notes_full': notes_full,
                 'cover_path': cover,
                 'can_update': kind in ('catalog', 'port') and bool(repo),
+                'failed': bool(kind == 'catalog' and self.update_failed(data)),
                 'tool': {'app': 'app-update', 'wii': 'wii-update'}.get(kind) or ('project2099-update' if name == 'Project-2099' else ''),
             })
         return formatted
+
+    def update_failed(self, row: dict) -> dict:
+        """How the last attempt at this same version ended, or {}. A new version of the port or of Deck Library deserves another try."""
+        wanted = str(row.get('repository') or '').lower()
+        record = next((r for name, r in ports.records(self.store).items() if name.lower() == wanted), {})
+        failed = record.get('update_failed') or {}
+        if failed:
+            return failed if failed.get('tag') == row.get('latest') and failed.get('app') == __version__ else {}
+        return {'reason': ''} if ports.last_working(record) else {}
 
     def _load_cached_updates(self):
         if self.demo:
@@ -1189,9 +1199,10 @@ class BridgeState:
         port_known = bool(find_record(self.store, item['repository'])[1])
 
         def work(progress, cancel):
-            from . import port_setup
+            from . import port_setup, updates
             from .port_removal import in_use
             started = time.time()
+            pending = updates.offer(self.store, item['repository'])
             known_name, previous = port_setup.find_record(self.store, item['repository'])
             target = {**item, 'repository': known_name} if previous else item
             missing = False
@@ -1206,21 +1217,56 @@ class BridgeState:
             progress('Descargando la última versión…')
             install_root = ports.ports_root()
             record = ports.install(target, self.store, install_root, progress, cancel=cancel, replace=bool(previous), reinstall_missing=missing)
+            since = started if previous and not missing else None
+            old = port_setup.replaced_folder(record, started) if since else None
             self._add_port_entries(item, record)
             try:
-                from . import updates
+                result = self._finish_port(item, progress, cancel, since=since)
+            except ports.Cancelled:
+                self._undo_update(item, previous, old, pending)
+                raise
+            if result['status'] == 'error' and previous:
+                result['tag'] = str(record.get('tag') or '')
+                result['from_tag'] = str(previous.get('tag') or '')
+                if self._undo_update(item, previous, old, pending, record, result['reason']):
+                    result['message'] = 'No se pudo preparar la versión nueva. Se volvió a la anterior y la actualización sigue pendiente.'
+                return result
+            try:
                 if record.get('tag'):
                     updates.port_completed(self.store, record['repository'], record['tag'])
                     self._load_cached_updates()
             except Exception:
                 pass
-            result = self._finish_port(item, progress, cancel, since=started if previous and not missing else None)
             if source and result['status'] == 'needs_files':
                 port_setup.use(item, source, self.store, progress, cancel, load_app_settings(self.store))
                 result = self._finish_port(item, progress, cancel)
             return result
 
         return self._port_job(item, work, 'Descargando la última versión…', 'update' if port_known else 'install')
+
+    def _undo_update(self, item: dict, previous: dict | None, old, pending: dict | None, failed: dict | None = None, reason: str = '') -> bool:
+        """Put the earlier version of a port back after an update that did not finish, and keep the update on the list."""
+        from . import updates
+        if not previous:
+            return False
+        previous = dict(previous)
+        if failed:
+            previous['update_failed'] = {'tag': str(failed.get('tag') or ''), 'reason': reason, 'at': time.time(), 'app': __version__}
+        try:
+            if old is None:
+                raise ValueError('No se encuentra la versión anterior del port.')
+            ports.restore(previous['repository'], previous, old, self.store)
+            self._add_port_entries(item, previous)
+            back = True
+        except (OSError, ValueError) as error:
+            print('port update:', error, file=sys.stderr)
+            back = False
+        try:
+            updates.put_back(self.store, pending)
+        except (OSError, ValueError):
+            pass
+        self._load_cached_updates()
+        return back
 
     def _port_job(self, item: dict, work, message: str, kind: str = 'tool') -> dict:
         """Run one long task of a port in the background. They share ports.json, so they go one at a time."""
@@ -1249,6 +1295,10 @@ class BridgeState:
             cancel = self.job_cancel[repo_key] = threading.Event()
 
         def progress(msg):
+            if isinstance(msg, dict) and msg.get('log'):
+                with self.lock:
+                    ui_jobs.note(job, msg['log'])
+                return
             text = msg.get('text') or '' if isinstance(msg, dict) else str(msg)
             if text:
                 with self.lock:
@@ -1302,6 +1352,24 @@ class BridgeState:
                 self._save_jobs()
         return {'seen': bool(job)}
 
+    def job_report(self, repository: str, send: bool = False) -> dict:
+        """The report of a task that failed: what would be sent, or sending it to the project's inbox."""
+        key = repository.strip().lower()
+        with self.lock:
+            job = {**self.jobs[key], 'log': list(self.jobs[key]['log'])}
+        if job['status'] != 'error':
+            raise ValueError('Solo se reportan las tareas que fallaron.')
+        value = bug_report.for_job(job, ports.records(self.store))
+        if not send:
+            return {'content': json.dumps(value, ensure_ascii=False, indent=2)}
+        if job.get('reported'):
+            return {'id': job['reported'], 'followed': False}
+        result = self.community.send(value)
+        with self.lock:
+            self.jobs[key]['reported'] = result['id']
+            self._save_jobs()
+        return result
+
     def cancel_port(self, repository: str) -> dict:
         event = self.job_cancel.get(repository.strip().lower())
         if event:
@@ -1321,7 +1389,10 @@ class BridgeState:
             raise
         except Exception as exc:
             # The download is in place; only the preparation failed, and it can be repeated from the port's page.
-            return {'status': 'error', 'game_id': game_id, 'message': 'El port se instaló, pero no se pudo preparar el juego: ' + str(exc)[:300]}
+            reason = str(exc).strip() or type(exc).__name__
+            for line in reason.splitlines()[-12:]:
+                progress({'log': line})
+            return {'status': 'error', 'game_id': game_id, 'message': 'El port se instaló, pero no se pudo preparar el juego.', 'reason': reason[:600]}
         self._add_port_entries(item, port_setup.find_record(self.store, item['repository'])[1])
         if state['state'] == 'needs_files':
             return {'status': 'needs_files', 'game_id': game_id, 'message': 'Instalado. Falta elegir el juego original.'}
@@ -1348,7 +1419,9 @@ class BridgeState:
         def work(progress, cancel):
             if path:
                 port_setup.use(item, path, self.store, progress, cancel, load_app_settings(self.store))
-            return self._finish_port(item, progress, cancel)
+            result = self._finish_port(item, progress, cancel)
+            self._load_cached_updates()
+            return result
 
         return self._port_job(item, work, 'Preparando el juego…', 'prepare')
 
@@ -1628,7 +1701,8 @@ def _update_on_open(state: BridgeState):
             ui_tools.run(state, 'app-update', '', 'update', {}, background=True)
         if prefs.get('auto_update_ports'):
             for row in found.get('catalog') or []:
-                state.install_port(row['repository'])
+                if not state.update_failed(row):
+                    state.install_port(row['repository'])
     except Exception as error:  # an update that fails must never keep the library from opening
         print('updates:', error, file=sys.stderr)
 
@@ -1943,6 +2017,9 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     return
                 if parsed.path == '/api/port/cancel':
                     self._send(200, state.cancel_port(str(body.get('repository', ''))))
+                    return
+                if parsed.path == '/api/job/report':
+                    self._send(200, state.job_report(str(body.get('repository', '')), bool(body.get('send'))))
                     return
                 if parsed.path == '/api/job/seen':
                     self._send(200, state.job_seen(str(body.get('repository', ''))))

@@ -286,3 +286,28 @@ test('a game is left at the same place, and nothing that can be clicked is out o
   }
   expect(problems).toEqual([]);
 });
+
+test('a task that failed can be reported and tried again', async ({ page }) => {
+  const job = { repository: 'someone/kit', name: 'Un juego', status: 'error', kind: 'update', seen: false, message: 'No se pudo preparar la versión nueva.', reason: 'profile declares sha256\nbut the file hashes to another', elapsed: 102, log: [[101, 'Preparando el juego']] };
+  const sent: boolean[] = [];
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ json: { jobs: [{ ...job, log: undefined }] } }));
+  await page.route(/\/api\/job\?/, (route) => route.fulfill({ json: job }));
+  await page.route(/\/api\/job\/report/, (route) => {
+    const { send } = route.request().postDataJSON();
+    sent.push(send);
+    return route.fulfill({ json: send ? { id: 'abc12345', followed: false } : { content: '{"title":"Un juego"}' } });
+  });
+  await open(page);
+  await page.locator('.job-pill button').first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('another');
+  await expect(dialog.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Ver qué se envía' }).click();
+  await expect(dialog).toContainText('{"title":"Un juego"}');
+  await page.screenshot({ path: 'e2e/results/job-failed.png' });
+  await dialog.getByRole('button', { name: 'Reportar el error' }).click();
+  await expect(dialog).toContainText('Reporte enviado: abc12345');
+  await expect(dialog.getByRole('button', { name: 'Reportar el error' })).toHaveCount(0);
+  expect(sent).toEqual([false, true]);
+  expect(problems).toEqual([]);
+});

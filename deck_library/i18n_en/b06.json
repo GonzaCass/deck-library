@@ -98,6 +98,7 @@
 "Port nativo por recompilación. Necesita el disco de Wii U (.wux/.wud/.wua) y, para .wux/.wud, la clave del disco y la clave común, que se leen de keys.txt de EmuDeck y solo se usan en archivos temporales. La versión USA incluye español.": "Native port by recompilation. Needs the Wii U disc (.wux/.wud/.wua) and, for .wux/.wud, the disc key and the common key, which are read from EmuDeck's keys.txt and used only in temporary files. The USA version includes Spanish.",
 "SCPH-5502 o 5552 (Europa)": "SCPH-5502 or 5552 (Europe)",
 "Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-5502 o 5552 (Europa). ": "Needs the disc SLUS-00875 (USA) and the BIOS SCPH-5502 or 5552 (Europe). ",
+"Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-1001 (EE. UU.). ": "Needs the disc SLUS-00875 (USA) and the BIOS SCPH-1001 (USA). ",
 "Necesita el disco SLUS-01378 (EE. UU., Rev 1) y la BIOS SCPH-1001 (EE. UU.). Una copia europea no sirve. ": "Needs the disc SLUS-01378 (USA, Rev 1) and the BIOS SCPH-1001 (USA). A European copy does not work. ",
 "Minish Cap (USA, Europa o Japón)": "Minish Cap (USA, Europe or Japan)",
 "A Link to the Past (USA, versión 1.0)": "A Link to the Past (USA, version 1.0)",

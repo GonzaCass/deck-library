@@ -171,8 +171,13 @@ class Community:
     def send_report(self) -> dict:
         if not self.report:
             raise ValueError('Preparar y revisar el reporte antes de enviarlo.')
-        result = self._reach(lambda: self.client().request('/v1/bug-reports', self.report))
+        result = self.send(self.report)
         self.report = None
+        return result
+
+    def send(self, value: dict) -> dict:
+        """Send one report to the project's private inbox. It needs no account."""
+        result = self._reach(lambda: self.client().request('/v1/bug-reports', value))
         return {'id': str(result['id']), 'followed': bool(self.client().session().get('login'))}
 
     def export_report(self, folder: str = '') -> dict:

@@ -56,6 +56,8 @@ export interface UpdateItem {
   notes_full?: string;
   cover_path?: string;
   can_update?: boolean;
+  /** The last attempt at this version did not finish. */
+  failed?: boolean;
 }
 
 export interface PortDetailData extends CatalogPort {
@@ -77,8 +79,17 @@ export interface PortJob {
   elapsed?: number;
   /** Whether the player has already seen how it ended. */
   seen?: boolean;
+  /** What went wrong, in the words of the step that failed. */
+  reason?: string;
+  /** The number of the report already sent for this failure. */
+  reported?: string;
   /** Seconds since the start, and the line. */
   log?: Array<[number, string]>;
+}
+
+/** What would be sent about a task that failed, or sending it to the project. */
+export function reportJob(repository: string, send: boolean) {
+  return requestJson<{ content?: string; id?: string; followed?: boolean }>('/api/job/report', { method: 'POST', body: JSON.stringify({ repository, send }) });
 }
 
 export interface Switch2Emulator {

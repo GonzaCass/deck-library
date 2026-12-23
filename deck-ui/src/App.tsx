@@ -1636,7 +1636,7 @@ export default function App() {
                           <h3>{item.name}</h3>
                           <p>{item.notes || item.label}</p>
                           <div className="port-card-foot">
-                            <span className="repo-code">{job?.message || L('Ver los cambios', 'See what changed')}</span>
+                            <span className="repo-code">{job?.message || (item.failed && L('El último intento no terminó', 'The last attempt did not finish')) || L('Ver los cambios', 'See what changed')}</span>
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                               {item.can_update ? (
                                 <button
@@ -1937,6 +1937,8 @@ export default function App() {
           platform={jobGame(jobs[openJob])?.platform ?? 'PC'}
           onHide={hideJob}
           onScreenOff={() => setScreenOff(true)}
+          onReported={(id) => setJobs((prev) => ({ ...prev, [openJob]: { ...prev[openJob], reported: id } }))}
+          onRetry={jobs[openJob].status === 'error' && (jobs[openJob].kind === 'update' || jobs[openJob].kind === 'install') ? () => void handleInstallPort(jobs[openJob].repository, jobs[openJob].name) : undefined}
           onPlay={jobs[openJob].status === 'done' && jobGame(jobs[openJob]) ? () => { const id = jobGame(jobs[openJob])!.id; hideJob(); void playById(id); } : undefined}
           onContinue={jobs[openJob].status === 'needs_files' ? () => { const repository = jobs[openJob].repository; hideJob(); void openPortByRepo(repository); } : undefined}
         />

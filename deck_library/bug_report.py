@@ -40,6 +40,20 @@ def collect(store=None,entry=None,include_logs=True):
         except OSError:pass
     return {'schema_version':1,'version':__version__,'title':'','description':'','system':{'system':platform.system(),'kernel':platform.release(),'architecture':platform.machine(),'mode':'gaming' if os.environ.get('SteamAppId') or os.environ.get('SteamGameId') else 'desktop'},'game':entry.name if entry else '', 'files':files}
 
+def for_job(job,records=None):
+    """The report of a long task that failed: what it was doing, the versions involved and its log."""
+    port=next((r for name,r in (records or {}).items() if name.casefold()==job['repository'].casefold()),{})
+    kind={'update':'falló la actualización','install':'falló la instalación'}.get(job.get('kind'),'falló una tarea')
+    tag=str(job.get('tag') or '');lines=[str(job.get('message') or '')]
+    if job.get('reason'):lines.append('Error: '+str(job['reason']))
+    lines.append(('Port: ' if not job['repository'].startswith('tool:') else 'Tarea: ')+job['repository'])
+    if tag:lines.append('Versión: '+(str(job['from_tag'])+' → ' if job.get('from_tag') else '')+tag)
+    elif port.get('tag'):lines.append('Versión instalada: '+str(port['tag']))
+    if port.get('runtime'):lines.append('Ejecución: '+str(port['runtime']))
+    log='\n'.join(f'{at//60}:{at%60:02d} {text}' for at,text in job.get('log') or [])
+    value={**collect(include_logs=False),'title':f'{job["name"]}: {kind}'[:180],'description':'\n'.join(lines)[:8000],'game':str(job['name'])[:200],'files':[{'name':'task.log','text':log[-MAX_LOG:]}]}
+    return validate_report(sanitize(value))
+
 def validate_report(value):
     if not isinstance(value,dict) or set(value)-{'schema_version','version','title','description','system','game','files'} or (type(value.get('schema_version')) is not int or value.get('schema_version')!=1):raise ValueError('Formato de reporte inválido.')
     if len(json.dumps(value,ensure_ascii=False).encode())>110000:raise ValueError('El reporte supera el tamaño permitido.')

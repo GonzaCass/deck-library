@@ -6759,7 +6759,7 @@
       "folderName": "SpiderManPSX",
       "category": "PlayStation",
       "game_title": "Spider-Man",
-      "description": "Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-5502 o 5552 (Europa). Kit de instalación: requiere el disco y la BIOS propios y compila el juego en el primer inicio. En la Deck corre dentro del SDK de KDE de Flatpak, que la app instala una vez (sin root).",
+      "description": "Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-1001 (EE. UU.). Kit de instalación: requiere el disco y la BIOS propios y compila el juego en el primer inicio. En la Deck corre dentro del SDK de KDE de Flatpak, que la app instala una vez (sin root).",
       "supported_os": [
         "linux",
         "windows"

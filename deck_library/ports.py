@@ -38,7 +38,7 @@ LONGSHOT_API='https://git.magicbean.dev/api/v1/repos/MagicBeanDev/Longshot'
 ZELDA3_COMMIT='45a149d8b4bb8098f53d1009f76e76e7d8b79bbf'
 COMMON_KEY_COMMENT='wii u common key'
 BUILTIN=[
- {'name':'Spider-Man (PS1 recompilado)','repository':'alexbeavs-ps1-ports/spider-man-recomp','folderName':'SpiderManPSX','category':'PlayStation','kit':True,'setup':'kit','cover_title':'Spider-Man','bios':{'name':'SCPH-5502 o 5552 (Europa)','sha256':['1faaa18fa820a0225e488d9f086296b8e6c46df739666093987ff7d8fd352c09']},'disc':{'serial':'SLUS-00875','match':'spiderman','exclude':'spiderman2'},'note':'Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-5502 o 5552 (Europa). '+SETUP_KIT},
+ {'name':'Spider-Man (PS1 recompilado)','repository':'alexbeavs-ps1-ports/spider-man-recomp','folderName':'SpiderManPSX','category':'PlayStation','kit':True,'setup':'kit','cover_title':'Spider-Man','bios':{'name':'SCPH-1001 (EE. UU.)','sha256':['71af94d1e47a68c11e8fdb9f8368040601514a42a5a399cda48c7d3bff1e99d3']},'disc':{'serial':'SLUS-00875','match':'spiderman','exclude':'spiderman2'},'note':'Necesita el disco SLUS-00875 (EE. UU.) y la BIOS SCPH-1001 (EE. UU.). '+SETUP_KIT},
  {'name':'Spider-Man 2: Enter Electro (PS1 recompilado)','repository':'alexbeavs-ps1-ports/spider-man-2-enter-electro-recomp','folderName':'SpiderMan2PSX','category':'PlayStation','kit':True,'setup':'kit','cover_title':'Spider-Man 2 - Enter - Electro','bios':{'name':'SCPH-1001 (EE. UU.)','sha256':['71af94d1e47a68c11e8fdb9f8368040601514a42a5a399cda48c7d3bff1e99d3']},'disc':{'serial':'SLUS-01378','match':'spiderman2enterelectro','exclude':''},'note':'Necesita el disco SLUS-01378 (EE. UU., Rev 1) y la BIOS SCPH-1001 (EE. UU.). Una copia europea no sirve. '+SETUP_KIT},
  {'name':'Spyro the Dragon (OpenPete)','repository':'web/openpete','folderName':'OpenPete','category':'PlayStation','kit':True,'setup':'openpete','web':{'kind':'openpete'},'cover_title':'Spyro the Dragon','disc':{'serial':'SCUS-94228','match':'spyrothedragon','exclude':''},'note':'Descarga de openpete.com (se verifica el SHA-256 publicado). Necesita el disco NTSC-U SCUS-94228. Compila el juego desde el disco en el primer inicio, dentro del SDK de KDE de Flatpak.'},
  {'name':'Crash Team Racing: Turbocharged','repository':'web/ctr-turbocharged','folderName':'CTRTurbocharged','category':'PlayStation','setup':'ctr','web':{'kind':'ctr'},'cover_title':'CTR - Crash Team Racing','disc':{'serial':'SCUS-94426','match':'crashteamracing','exclude':''},'note':'Descarga de ctr.cmzi.uk (el sitio no publica hash; se comprueba el tamaño). Necesita el BIN crudo MODE2/2352 del disco NTSC-U SCUS-94426, que se copia como ctr-u.bin en ~/.local/share/ctr-turbocharged.'},
@@ -230,6 +230,37 @@ def find_bios(sha256,home=None,paths=()):
                 if sha256_file(file) in wanted:return str(file)
             except OSError:continue
     return ''
+
+KNOWN_BIOS={'71af94d1e47a68c11e8fdb9f8368040601514a42a5a399cda48c7d3bff1e99d3':'SCPH-1001 (EE. UU.)','1faaa18fa820a0225e488d9f086296b8e6c46df739666093987ff7d8fd352c09':'SCPH-5502 o 5552 (Europa)'}
+
+def kit_bios(folder):
+    """The BIOS this version of a kit is built from, as its own files declare it, or None. It can change from one release to the next."""
+    import tomllib
+    folder=pathlib.Path(folder)
+    def read(relative):
+        path=(folder/str(relative)).resolve()
+        if not path.is_relative_to(folder.resolve()):return {}
+        try:return tomllib.loads(path.read_text(encoding='utf-8'))
+        except (OSError,ValueError):return {}
+    def table(value,*names):
+        for name in names:value=value.get(name) if isinstance(value,dict) else None
+        return value if isinstance(value,dict) else {}
+    chosen=table(read('game.toml'),'recompiler').get('bios_config');label=pathlib.PurePosixPath(str(chosen or '')).stem
+    digest=table(read(chosen),'program','image').get('sha256') if chosen else ''
+    if not digest:
+        declared=table(read('project-manifest.toml'),'bios');digest=declared.get('sha256');label=str(declared.get('profile') or label)
+    digest=str(digest or '').lower()
+    return {'name':KNOWN_BIOS.get(digest,label or 'PlayStation'),'sha256':[digest]} if re.fullmatch(r'[0-9a-f]{64}',digest) else None
+
+def refresh_kit(store,repository,home=None):
+    """Bring the receipt of an installed kit up to date with the BIOS its files ask for. Returns the record."""
+    saved=records(store);record=saved.get(repository)
+    if not record or record.get('setup')!='kit':return record
+    try:bios=kit_bios(folder_for(record,home))
+    except ValueError:return record
+    if bios and bios['sha256']!=(record.get('bios') or {}).get('sha256'):
+        record['bios']=bios;atomic_json(store.root/'ports.json',saved)
+    return record
 
 def find_disc(spec,games):
     """A library disc whose SYSTEM.CNF serial equals spec['serial'] (BIN, ISO or CUE only). Returns {name, source, cue, bin} or None."""
@@ -903,6 +934,7 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
         if isinstance(previous.get('entry_id'),str) and re.fullmatch(r'[a-f0-9]{20}',previous['entry_id']):record['entry_id']=previous['entry_id']
         if previous.get('steam_deck_fix'):record['steam_deck_fix']=previous['steam_deck_fix']
         if item['setup']=='original_data' and previous.get('configured_with'):record['configured_with']=previous['configured_with']
+        if item['setup']=='kit':record['bios']=kit_bios(staging) or record['bios']
         images=sorted(p.name for p in staging.iterdir() if p.suffix.lower()=='.appimage') if item.get('multi_appimage') else []
         if len(images)>1:record['games']=[{'executable':name,'title':game_label(name,item['repository'])} for name in images]
         if destination.exists():record['kept']=port_packages.preserve_saves(destination,staging,cancel,extra=item.get('preserve',()),exclude=('game/default.xexp',) if item['repository'].lower()=='florinp93/hells-gate-recomp' and (staging/'game/default.xexp').is_file() else ())
@@ -917,6 +949,32 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
             raise
     saved=records(store);saved[item['repository']]=record;atomic_json(store.root/'ports.json',saved)
     return record
+
+def restore(repository,previous,old,store=None):
+    """Undo an update that could not be prepared: the version set aside goes back to its place and the new download is dropped."""
+    store=store or Store();saved=records(store);old=pathlib.Path(old);folder=folder_for(previous)
+    if old.parent!=folder.parent/'.deck-library-replaced' or not old.is_dir():raise ValueError('No se encuentra la versión anterior del port.')
+    failed=old.parent/(old.name+'-incompleta')
+    if folder.exists():folder.rename(failed)
+    try:old.rename(folder)
+    except OSError:
+        if failed.exists():failed.rename(folder)
+        raise
+    saved[repository]=previous;atomic_json(store.root/'ports.json',saved)
+    # Only what this update downloaded and built: the player's files in it are copies of the ones that just came back.
+    if failed.exists():shutil.rmtree(failed,ignore_errors=True)
+    return previous
+
+def last_working(record,home=None):
+    """The receipt of the newest earlier version that was ready to play, when the installed one was never prepared; or None."""
+    if not record.get('setup') or record.get('configured') or record.get('external_install'):return None
+    try:folder=folder_for(record,home);rows=sorted((folder.parent/'.deck-library-replaced').glob(folder.name+'-*'),reverse=True)
+    except (ValueError,OSError):return None
+    for row in rows:
+        try:receipt=json.loads((row/'.deck-library-port.json').read_text(encoding='utf-8'))
+        except (OSError,ValueError):continue
+        if isinstance(receipt,dict) and receipt.get('configured') and str(receipt.get('repository','')).casefold()==record['repository'].casefold():return receipt
+    return None
 
 def set_executable(repository,relative,store=None):
     """Choose which file inside an installed port starts the game. Returns the updated record."""
@@ -1507,7 +1565,7 @@ def configure(repository,store=None,games=(),progress=print,home=None,run=None,c
     from . import buildenv
     given_run=run
     store=store or Store();home=pathlib.Path(home or pathlib.Path.home());run=run or buildenv.run
-    record=records(store).get(repository)
+    record=refresh_kit(store,repository,home)
     if not record or not record.get('setup'):raise ValueError('Este port no necesita configuración.')
     inputs=record.get('inputs') or {}
     games=[*games,*[(pathlib.Path(p).name,p) for k,p in inputs.items() if k in ('disc','wiiu') and p]]

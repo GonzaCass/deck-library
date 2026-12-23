@@ -70,5 +70,11 @@ class CommunityPageTests(unittest.TestCase):
         identifier=self.player.send_report()['id'];self.assertTrue(identifier)
         self.sign_in(self.owner,'Owner');row=self.owner.overview()['inbox'][0];self.assertEqual(row['category'],'report')
         self.assertIn('No abre',json.dumps(json.loads(self.owner.diagnostic(row['id'])['content']),ensure_ascii=False))
+    def test_a_failed_task_reaches_the_inbox_with_its_log(self):
+        from deck_library import bug_report
+        job={'repository':'someone/port','name':'Celeste','status':'error','kind':'update','message':'No se pudo preparar.','reason':'exit 1 at /home/persona/ports','tag':'v2','from_tag':'v1','log':[[3,'Preparando el juego'],[70,'exit 1']]}
+        self.assertTrue(self.player.send(bug_report.for_job(job))['id']);self.sign_in(self.owner,'Owner');row=self.owner.overview()['inbox'][0]
+        self.assertEqual((row['category'],row['title']),('report','Celeste: falló la actualización'));self.assertIn('v1 → v2',row['details']);self.assertNotIn('persona',row['details'])
+        self.assertIn('1:10 exit 1',json.loads(self.owner.diagnostic(row['id'])['content'])['files'][0]['text'])
 
 if __name__=='__main__':unittest.main()

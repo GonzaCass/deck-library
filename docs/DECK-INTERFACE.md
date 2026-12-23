@@ -1,5 +1,13 @@
 # Interfaz y modo Juego
 
+## 2.1.0 — Tareas largas y errores
+
+Instalar o actualizar abre una ventana con el progreso, el tiempo y el registro. Se puede seguir usando la app: la tarea queda a la vista abajo, y **Apagar pantalla** deja la ventana en negro hasta que se toca un botón. El final se conserva hasta verlo, también después de cerrar la app.
+
+Si una versión nueva de un port no se puede preparar, vuelve la que estaba instalada y la actualización sigue en la lista. La actualización automática no repite ese intento hasta que cambia la versión del port o la de Deck Library. **Reportar el error** envía al proyecto el error, el registro y la versión del sistema; **Ver qué se envía** muestra el contenido exacto antes. No hace falta una cuenta.
+
+La ventana se dibuja con la placa de video. Si la interfaz no llega a mostrarse, se reabre sola con el procesador.
+
 ## 2.0.0 — Interfaz renovada
 
 El menú lateral reúne Inicio, Mis juegos, Conseguir ports, Actualizaciones, Pasar desde la PC, Solicitudes y Ajustes. SELECT lo pliega y deja solo los iconos; L1 y R1 cambian de sección. Emuladores, EmuDeck / ES-DE, BIOS y partidas y Herramientas están dentro de Ajustes.

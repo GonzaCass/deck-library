@@ -170,6 +170,7 @@ def status(item,store=None,entries=None,home=None):
     name,record=find_record(store,item['repository'])
     result={'repository':item['repository'],'state':'not_installed','needs':[],'candidates':[],'extensions':[],'folder':'','help':'','convert':False,'key':'','note':''}
     if not record:return result
+    if record.get('setup')=='kit':record=ports.refresh_kit(store,name,home)
     from .port_locations import executable_in
     try:folder=ports.folder_for(record,home)
     except ValueError:folder=None

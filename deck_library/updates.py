@@ -170,7 +170,24 @@ def reconcile_ports(state,store):
         state[key]=[row for row in state.get(key) or [] if not (
             installed.get(str(row.get('repository','')).lower(),{}).get('tag') and
             not is_newer(row.get('latest'),installed[str(row['repository']).lower()]['tag']))]
+    # A version that was downloaded but never prepared is still pending: the last one that worked is the installed one.
+    from .ports import last_working
+    offered={str(row.get('repository','')).lower() for key in ('catalog','ports') for row in state[key]}
+    for repo,record in installed.items():
+        earlier=last_working(record) if repo not in offered else None
+        if earlier:state['catalog'].append({'name':record.get('name',repo),'repository':record['repository'],'installed':earlier.get('tag',''),'latest':record.get('tag',''),'page':'https://github.com/'+record['repository']+'/releases' if '/' in repo and not repo.startswith('web/') else ''})
     return state
+
+def offer(store,repository):
+    """The pending update of one port, as the last check left it."""
+    state=cached(store)
+    return next(({**row,'_list':key} for key in ('catalog','ports') for row in state.get(key) or [] if str(row.get('repository','')).lower()==repository.lower()),None)
+
+def put_back(store,row):
+    """An update that failed stays pending, even when something refreshed the list while it was running."""
+    if not row or offer(store,row['repository']):return
+    row=dict(row);key=row.pop('_list');state=cached(store)
+    state[key]=[*(state.get(key) or []),row];atomic_json(cache_path(store),state)
 
 def port_completed(store,repository,tag):
     state=cached(store)

@@ -1,4 +1,14 @@
 {
- "Deck Library se cerró antes de terminar. Se puede volver a empezar.": "Deck Library closed before this finished. It can be started again.",
- "Sonido no válido.": "Invalid sound."
+  "Deck Library se cerró antes de terminar. Se puede volver a empezar.": "Deck Library closed before this finished. It can be started again.",
+  "Sonido no válido.": "Invalid sound.",
+  "No se pudo preparar la versión nueva. Se volvió a la anterior y la actualización sigue pendiente.": "The new version could not be prepared. The earlier one is back and the update is still pending.",
+  "El port se instaló, pero no se pudo preparar el juego.": "The port was installed, but the game could not be prepared.",
+  "No se encuentra la versión anterior del port.": "The earlier version of the port cannot be found.",
+  "Solo se reportan las tareas que fallaron.": "Only tasks that failed can be reported.",
+  "Ejecución: ": "Runs as: ",
+  "Versión instalada: ": "Installed version: ",
+  "Versión: ": "Version: ",
+  "falló la actualización": "the update failed",
+  "falló la instalación": "the installation failed",
+  "falló una tarea": "a task failed"
 }
