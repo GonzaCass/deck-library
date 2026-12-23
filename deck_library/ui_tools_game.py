@@ -216,7 +216,8 @@ class Components:
 def _manual_values(c):
     from . import presets
     adapter = presets.adapter_for(c.entry)
-    return adapter, presets.REGISTRY.get(adapter) or {}
+    registry = presets.REGISTRY.get(adapter) or {}
+    return adapter, {s: {k: rule for k, rule in options.items() if (adapter, s, k) not in presets.RETIRED} for s, options in registry.items()}
 
 
 @tool('options', 'game', SETTINGS, 'Opciones avanzadas', 'Cada opción del emulador o del port, una por una.', when=lambda c: bool(_manual_values(c)[1]) and _manual_values(c)[0] != 'mgba')

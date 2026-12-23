@@ -94,7 +94,9 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
 
     let raf = 0;
     const prevButtons: Record<number, boolean> = {};
-    let lastDirAt = 0;
+    /** A held direction moves once, waits a moment and then runs. */
+    let held: DeckAction | null = null;
+    let nextDirAt = 0;
 
     const poll = (ts: number) => {
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -122,11 +124,14 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
           : pad.buttons[13]?.pressed || ay > 0.55 ? 'down'
           : null;
 
-        if (dir && ts - lastDirAt > 175) {
-          lastDirAt = ts;
+        if (!dir) held = null;
+        else if (dir !== held) {
+          held = dir;
+          nextDirAt = ts + 280;
           cbRef.current(dir);
-        } else if (!dir) {
-          lastDirAt = 0;
+        } else if (ts >= nextDirAt) {
+          nextDirAt = ts + 90;
+          cbRef.current(dir);
         }
       }
       raf = requestAnimationFrame(poll);

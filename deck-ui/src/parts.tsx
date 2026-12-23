@@ -33,6 +33,35 @@ function edgeColour(img: HTMLImageElement): string | null {
   }
 }
 
+/** The cover's colours behind the page. It is reduced once to a few pixels and stretched, which costs nothing per frame; a live blur did. */
+export const AmbientCover = React.memo(function AmbientCover({ src }: { src?: string }) {
+  const canvas = React.useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!src) { setReady(false); return; }
+    let alive = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const target = canvas.current;
+      const small = document.createElement('canvas');
+      small.width = 8; small.height = 5;
+      const reduce = small.getContext('2d');
+      const draw = target?.getContext('2d');
+      if (!alive || !target || !reduce || !draw) return;
+      const height = Math.min(img.naturalHeight, img.naturalWidth * 0.63);
+      reduce.drawImage(img, 0, (img.naturalHeight - height) / 3, img.naturalWidth, height, 0, 0, 8, 5);
+      draw.imageSmoothingQuality = 'high';
+      draw.drawImage(small, 0.5, 0.5, 7, 4, 0, 0, target.width, target.height);
+      setReady(true);
+    };
+    img.onerror = () => { if (alive) setReady(false); };
+    img.src = src;
+    return () => { alive = false; };
+  }, [src]);
+  return <canvas ref={canvas} width={96} height={60} className={`ambient-cover ${ready ? 'on' : ''}`} aria-hidden="true" />;
+});
+
 export const CoverGraphic = React.memo(function CoverGraphic({
   game,
   showPlayPill = false,

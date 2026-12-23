@@ -1,5 +1,5 @@
 """Resolve emulator settings locally; portable profiles contain only allowlisted values."""
-import hashlib,pathlib,re
+import functools,hashlib,pathlib,re,struct
 
 ROOTS={
  'pcsx2':('.config/PCSX2','.var/app/net.pcsx2.PCSX2/config/PCSX2'),
@@ -15,6 +15,29 @@ def root_for(entry,adapter):
     roots=[pathlib.Path.home()/p for p in ROOTS[adapter]]
     return next((p for p in roots if (p/GLOBALS[adapter]).is_file()),next((p for p in roots if p.is_dir()),roots[0]))
 
+@functools.lru_cache(maxsize=64)
+def _read_disc(path,adapter,_changed):
+    from . import iso9660
+    with iso9660.Image(path) as image:
+        files={m.path.upper():m for m in image.files}
+        def data(name):member=files[name];return b''.join(image.read(offset,size) for offset,size in member.extents)
+        if adapter=='ppsspp':
+            match=re.match(rb'([A-Z]{4})-?(\d{5})',data('UMD_DATA.BIN'));return ((match[1]+match[2]).decode(),'') if match else ('','')
+        boot=re.search(rb'BOOT2\s*=\s*cdrom0?:\\?([^;\s]+)',data('SYSTEM.CNF'),re.I)
+        name=boot[1].decode('ascii').replace('\\','/').upper();program=files[name]
+        if program.size>64*1024**2:return '',''
+        content=data(name);words=len(content)//4;crc=0
+        for word in struct.unpack(f'<{words}I',content[:words*4]):crc^=word
+        match=re.fullmatch(r'([A-Z]{4})_(\d{3})\.(\d{2})',name.rsplit('/',1)[-1])
+        return (match[1]+'-'+match[2]+match[3] if match else ''),f'{crc:08X}'
+
+def disc_identity(entry,adapter):
+    """Serial and checksum of a PS2 or PSP disc, worked out as the emulators do to name a game's own settings."""
+    path=pathlib.Path(entry.source)
+    if path.suffix.lower()!='.iso':return '',''
+    try:return _read_disc(str(path),adapter,path.stat().st_mtime_ns)
+    except (OSError,ValueError,KeyError,TypeError,UnicodeError,struct.error):return '',''
+
 def serial(entry,adapter):
     pattern=r'[A-Z]{4}-\d{5}' if adapter=='pcsx2' else r'[A-Z]{4}\d{5}'
     raw=entry.game_id or entry.metadata.get('serial','')
@@ -27,12 +50,12 @@ def serial(entry,adapter):
             match=re.search(rb'BOOT2\s*=\s*cdrom0?:\\?([A-Z]{4})_(\d{3})\.(\d{2})',data,re.I)
             if match:return (match[1]+b'-'+match[2]+match[3]).decode().upper()
         except OSError:pass
-    return ''
+    return disc_identity(entry,adapter)[0]
 
 def game_target(entry,adapter):
     root=root_for(entry,adapter)
     if adapter=='pcsx2':
-        identity=serial(entry,adapter);crc=str(entry.metadata.get('crc','')).upper()
+        identity=serial(entry,adapter);crc=str(entry.metadata.get('crc','')).upper() or disc_identity(entry,adapter)[1]
         if identity and re.fullmatch('[0-9A-F]{8}',crc):return root/'gamesettings'/(identity+'_'+crc+'.ini')
         matches=list((root/'gamesettings').glob(identity+'_????????.ini')) if identity else []
         if len(matches)==1:return matches[0]
@@ -121,7 +144,7 @@ def read_file(entry,path):
         parsed=tomllib.loads(content);groups={'runtime':parsed} if adapter in ('project2099','narutorise') else parsed
     else:groups={s:dict(v) for s,v in presets.ini_parser(content).items()}
     if adapter=='dolphin' and path.name.lower()=='gfx.ini':groups={'Video_'+s:v for s,v in groups.items()}
-    values={}
+    groups=presets.read_keys(adapter,groups);values={}
     for section,options in presets.REGISTRY[adapter].items():
         group=groups.get(section,{})
         for key,rule in options.items():

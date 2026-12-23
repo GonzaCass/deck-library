@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, ports
+from . import __version__, ports, ui_jobs, ui_sound
 from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 from .ui_community import Community
@@ -681,7 +681,9 @@ class BridgeState:
         self.community = Community(store, demo)
         self.switch2_emulators = _load_switch2_emulators(repo_root)
         self.demo_items = [dict(x) for x in DEMO_LIBRARY]
-        self.jobs: dict[str, dict] = {}
+        self.jobs_path = store.root / 'ui-jobs.json'
+        self.jobs: dict[str, dict] = {} if demo else ui_jobs.load(self.jobs_path)
+        self.player = ui_sound.Player()
         self.job_cancel: dict[str, threading.Event] = {}
         self.port_queue = threading.Lock()
         self.transfer_state: dict = {'active': False, 'done': 0, 'total': 0, 'last_received': ''}
@@ -1183,6 +1185,9 @@ class BridgeState:
             return {'repository': item['repository'], 'name': item.get('game_title') or item['name'], 'status': 'error',
                     'message': 'La demostración no instala ports.', 'game_id': '', 'started_at': time.time()}
 
+        from .port_setup import find_record
+        port_known = bool(find_record(self.store, item['repository'])[1])
+
         def work(progress, cancel):
             from . import port_setup
             from .port_removal import in_use
@@ -1215,9 +1220,9 @@ class BridgeState:
                 result = self._finish_port(item, progress, cancel)
             return result
 
-        return self._port_job(item, work, 'Descargando la última versión…')
+        return self._port_job(item, work, 'Descargando la última versión…', 'update' if port_known else 'install')
 
-    def _port_job(self, item: dict, work, message: str) -> dict:
+    def _port_job(self, item: dict, work, message: str, kind: str = 'tool') -> dict:
         """Run one long task of a port in the background. They share ports.json, so they go one at a time."""
         repo_key = item['repository'].lower()
         with self.lock:
@@ -1232,8 +1237,15 @@ class BridgeState:
                 'message': 'En espera: termina otra instalación…' if waiting else message,
                 'game_id': '',
                 'started_at': time.time(),
+                'finished_at': 0,
+                'kind': kind,
+                'percent': None,
+                'seen': False,
+                'log': [],
             }
+            ui_jobs.note(job, job['message'])
             self.jobs[repo_key] = job
+            self._save_jobs()
             cancel = self.job_cancel[repo_key] = threading.Event()
 
         def progress(msg):
@@ -1241,23 +1253,54 @@ class BridgeState:
             if text:
                 with self.lock:
                     job['message'] = _step_text(text, job['message'])
+                    job['percent'] = ui_jobs.percent_of(job['message'])
+                    ui_jobs.note(job, text)
 
         def run():
             with self.port_queue:
                 try:
                     ports.check_cancel(cancel)
-                    result = work(progress, cancel)
-                    with self.lock:
-                        job.update(result)
+                    ending = work(progress, cancel)
                 except ports.Cancelled:
-                    with self.lock:
-                        job.update(status='cancelled', message='Cancelado. No se cambió la versión instalada.')
+                    ending = {'status': 'cancelled', 'message': 'Cancelado. No se cambió la versión instalada.'}
                 except Exception as exc:
-                    with self.lock:
-                        job.update(status='error', message=str(exc)[:400])
+                    ending = {'status': 'error', 'message': str(exc)[:400] or type(exc).__name__}
+                with self.lock:
+                    job.update(ending, finished_at=time.time(), percent=None)
+                    ui_jobs.note(job, job['message'])
+                    self._save_jobs()
+                ui_jobs.notify(job)
 
         threading.Thread(target=run, daemon=True).start()
         return job
+
+    def _save_jobs(self):
+        if self.demo:
+            return
+        try:
+            ui_jobs.save(self.jobs_path, self.jobs)
+        except OSError:
+            pass  # the task matters more than its record
+
+    def job_list(self) -> list[dict]:
+        with self.lock:
+            return [ui_jobs.shown(j) for j in self.jobs.values()]
+
+    def job_detail(self, repository: str) -> dict:
+        from .i18n import translate
+        with self.lock:
+            job = ui_jobs.shown(self.jobs[repository.strip().lower()], log=True)
+        # Our own steps are translated; the output of a port's build tools stays as it is.
+        job['log'] = [[at, translate(text) if OWN_STEPS.match(text) or text == job['message'] else text] for at, text in job['log']]
+        return job
+
+    def job_seen(self, repository: str) -> dict:
+        with self.lock:
+            job = self.jobs.get(repository.strip().lower())
+            if job and job['status'] != 'running':
+                job['seen'] = True
+                self._save_jobs()
+        return {'seen': bool(job)}
 
     def cancel_port(self, repository: str) -> dict:
         event = self.job_cancel.get(repository.strip().lower())
@@ -1307,7 +1350,7 @@ class BridgeState:
                 port_setup.use(item, path, self.store, progress, cancel, load_app_settings(self.store))
             return self._finish_port(item, progress, cancel)
 
-        return self._port_job(item, work, 'Preparando el juego…')
+        return self._port_job(item, work, 'Preparando el juego…', 'prepare')
 
     def _add_port_entries(self, item: dict, record: dict) -> str:
         repo_key = item['repository'].lower()
@@ -1700,8 +1743,13 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 self._send(200, ecosystem.build_ecosystem_summary(store, include_counts=True))
                 return
             if parsed.path == '/api/jobs':
-                with state.lock:
-                    self._send(200, {'jobs': list(state.jobs.values())})
+                self._send(200, {'jobs': state.job_list()})
+                return
+            if parsed.path == '/api/job':
+                try:
+                    self._send(200, state.job_detail(qs.get('repository', [''])[0]))
+                except KeyError:
+                    self._send(404, {'error': 'Not found'})
                 return
             if parsed.path == '/api/community':
                 self._send(200, state.community.overview())
@@ -1893,6 +1941,12 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     return
                 if parsed.path == '/api/port/cancel':
                     self._send(200, state.cancel_port(str(body.get('repository', ''))))
+                    return
+                if parsed.path == '/api/job/seen':
+                    self._send(200, state.job_seen(str(body.get('repository', ''))))
+                    return
+                if parsed.path == '/api/sound':
+                    self._send(200, {'played': state.player.play(str(body.get('name', '')), body.get('volume', 1))})
                     return
                 if parsed.path == '/api/updates/check':
                     self._send(200, state.check_updates_now())

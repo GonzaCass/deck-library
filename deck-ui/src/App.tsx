@@ -65,6 +65,8 @@ import {
   fetchEcosystem,
   fetchGameDetail,
   fetchHiddenGames,
+  portCoverSrc,
+  markJobSeen,
   fetchJobs,
   fetchMissingCovers,
   fetchPortDetail,
@@ -85,6 +87,7 @@ import {
   toggleFavorite,
 } from './api';
 import { sound } from './audio';
+import { JobPill, JobWindow, ScreenOff } from './JobView';
 import { ConsoleIcon, platformAccent } from './ConsoleBadge';
 import {
   BiosSavesSection,
@@ -96,7 +99,7 @@ import { SyncSection } from './SyncView';
 import { type DeckAction, useDeckControls } from './gamepad';
 import { focusFirst, moveFocus } from './focus';
 import { L, STRINGS, setLang } from './i18n';
-import { ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
+import { AmbientCover, ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
 import { RequestsSection } from './RequestsView';
 import { type OpenTool, ToolDialog, ToolList } from './ToolViews';
 import { NativePortPanel, PortCard, PortPage, PortsSection, type PortTab } from './PortViews';
@@ -173,6 +176,9 @@ export default function App() {
   const [requestStart, setRequestStart] = useState<{ game: GameItem | null; view?: 'new' | 'report'; key: number }>({ game: null, key: 0 });
   const [openTool, setOpenTool] = useState<OpenTool | null>(null);
   const [toolVersion, setToolVersion] = useState(0);
+  /** The task whose window is open. */
+  const [openJob, setOpenJob] = useState('');
+  const [screenOff, setScreenOff] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
 
@@ -236,14 +242,17 @@ export default function App() {
     document.documentElement.style.fontSize = `${Math.round(16 * Math.min(1.3, Math.max(1, Number(prefs.ui_scale) || 1)))}px`;
   }, [prefs.ui_scale]);
 
-  // Updates chosen as automatic start on their own a moment after opening.
+  // At once: how a task ended that nobody has seen. A moment later: updates chosen as automatic, which start on their own.
   useEffect(() => {
-    const id = window.setTimeout(async () => {
+    if (loading) return;
+    const read = async () => {
       const res = await fetchJobs();
       if (res?.jobs.length) setJobs((prev) => ({ ...Object.fromEntries(res.jobs.map((j) => [j.repository.toLowerCase(), j])), ...prev }));
-    }, 8000);
+    };
+    void read();
+    const id = window.setTimeout(() => void read(), 8000);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [loading]);
 
   const loadRequests = useCallback(async () => {
     const next = await fetchCommunity();
@@ -388,8 +397,10 @@ export default function App() {
         map[key] = j;
         if (jobs[key]?.status === 'running' && j.status !== 'running') {
           finishedAny = true;
-          showToast(`${j.name}: ${j.message}`);
-          if (j.status === 'needs_files') waiting = j;
+          if (j.status === 'error') sound.errorBuzz();
+          else if (j.status !== 'cancelled') sound.doneChime();
+          if (openJob !== key) showToast(`${j.name}: ${j.message}`);
+          if (j.status === 'needs_files' && openJob !== key) waiting = j;
         }
       });
       setJobs(map);
@@ -409,7 +420,7 @@ export default function App() {
       }
     }, 1200);
     return () => window.clearInterval(id);
-  }, [jobs, selectedPort, showToast]);
+  }, [jobs, openJob, selectedPort, showToast]);
 
   const handleOpenPortDetail = useCallback(async (port: CatalogPort) => {
     sound.confirmChime();
@@ -511,7 +522,19 @@ export default function App() {
     }
   }, [showToast]);
 
-  const addJob = useCallback((job: PortJob) => setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: job })), []);
+  /** A task the player started: its window opens with it. */
+  const addJob = useCallback((job: PortJob) => {
+    setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: job }));
+    if (job.status === 'running') setOpenJob(job.repository.toLowerCase());
+  }, []);
+  const hideJob = useCallback(() => {
+    const job = jobs[openJob];
+    setOpenJob('');
+    if (job && job.status !== 'running') {
+      setJobs((prev) => ({ ...prev, [openJob]: { ...job, seen: true } }));
+      void markJobSeen(job.repository);
+    }
+  }, [jobs, openJob]);
 
   const handleInstallPort = useCallback(
     async (repository: string, displayName: string, game = '') => {
@@ -519,7 +542,7 @@ export default function App() {
       const res = await installPort(repository, game);
       if (res.ok && res.data) {
         addJob(res.data);
-        showToast(`${displayName}: ${res.data.message}`);
+        if (res.data.status !== 'running') showToast(`${displayName}: ${res.data.message}`);
       } else {
         sound.errorBuzz();
         showToast(res.error || L('No se pudo empezar la instalación.', 'The installation could not start.'));
@@ -731,6 +754,8 @@ export default function App() {
 
   const handleDeckAction = useCallback(
     (action: DeckAction) => {
+      if (screenOff) { setScreenOff(false); return; }
+      if (openJob && (action === 'toggleSidebar' || action === 'tabPrev' || action === 'tabNext' || action === 'search' || action === 'options')) return;
       if (action === 'toggleSidebar') {
         toggleSidebar();
         return;
@@ -778,7 +803,7 @@ export default function App() {
         if (game) void handleFavorite(game);
       }
     },
-    [handleFavorite, selectedGame, state.library, switchTab, tab, toggleSidebar]
+    [handleFavorite, openJob, screenOff, selectedGame, state.library, switchTab, tab, toggleSidebar]
   );
 
   useDeckControls(handleDeckAction);
@@ -828,6 +853,14 @@ export default function App() {
     { id: 'bios', icon: <Save size={20} />, text: L('Importar BIOS propias y abrir las carpetas de partidas.', 'Import your own BIOS files and open the save folders.') },
     { id: 'tools', icon: <Wrench size={20} />, text: L('Agregar juegos, extraer archivos, Steam, carpetas y ayuda.', 'Add games, extract files, Steam, folders and help.') },
   ];
+  const runningJobs = Object.values(jobs).filter((j) => j.status === 'running');
+  const pillJob = runningJobs.find((j) => (j.elapsed ?? 0) >= 0 && !j.message.startsWith(L('En espera', 'Waiting'))) ?? runningJobs[0]
+    ?? Object.values(jobs).find((j) => j.seen === false && j.status !== 'cancelled');
+  const jobGame = (job: PortJob) => state.library.find((g) => (job.game_id ? g.id === job.game_id : g.repository.toLowerCase() === job.repository.toLowerCase()));
+  const jobCover = (job: PortJob) => {
+    const game = jobGame(job);
+    return game && (game.cover_path || game.cover_url) ? coverSrc(game) : job.repository.startsWith('tool:') ? undefined : portCoverSrc({ name: job.name, repository: job.repository, platform: '' });
+  };
   const glyph = (key: 'a' | 'b' | 'x' | 'y') => {
     const shapes = { xbox: { a: 'A', b: 'B', x: 'X', y: 'Y' }, playstation: { a: '✕', b: '○', x: '□', y: '△' }, nintendo: { a: 'B', b: 'A', x: 'Y', y: 'X' } };
     return <span className={`btn-glyph ${key} ${prefs.buttons ?? 'xbox'}`}>{(shapes[prefs.buttons ?? 'xbox'] ?? shapes.xbox)[key]}</span>;
@@ -855,13 +888,7 @@ export default function App() {
       data-animations={prefs.animations ? 'true' : 'false'}
       style={{ ['--ambient' as string]: ambientColor }}
     >
-      {ambientCover && (
-        <div
-          className="ambient-cover-blur"
-          style={{ backgroundImage: `url("${ambientCover}")` }}
-          aria-hidden="true"
-        />
-      )}
+      <AmbientCover src={ambientCover} />
 
       {/* LEFT NAVIGATION: with names, or folded to its icons */}
         <aside className="deck-sidebar" aria-label={L('Secciones de Deck Library', 'Deck Library sections')}>
@@ -1735,7 +1762,8 @@ export default function App() {
               </>
             )}
           </div>
-          <div className="deckstop-pill">
+          {pillJob && <JobPill job={pillJob} more={runningJobs.length - 1} onOpen={() => { sound.confirmChime(); setOpenJob(pillJob.repository.toLowerCase()); }} onScreenOff={() => setScreenOff(true)} />}
+          <div className={`deckstop-pill ${pillJob ? 'aside' : ''}`}>
             {state.sync.paired ? (
               <>
                 <span className={`live-dot ${state.sync.online ? '' : 'offline'}`} />
@@ -1847,6 +1875,20 @@ export default function App() {
       {openTool && (
         <ToolDialog key={`${openTool.id}:${openTool.target}`} tool={openTool} jobs={jobs} onJob={addJob} onClose={() => setOpenTool(null)} onResult={(result) => void handleToolResult(result)} />
       )}
+
+      {jobs[openJob] && (
+        <JobWindow
+          key={openJob}
+          job={jobs[openJob]}
+          cover={jobCover(jobs[openJob])}
+          platform={jobGame(jobs[openJob])?.platform ?? 'PC'}
+          onHide={hideJob}
+          onScreenOff={() => setScreenOff(true)}
+          onPlay={jobs[openJob].status === 'done' && jobGame(jobs[openJob]) ? () => { const id = jobGame(jobs[openJob])!.id; hideJob(); void playById(id); } : undefined}
+          onContinue={jobs[openJob].status === 'needs_files' ? () => { const repository = jobs[openJob].repository; hideJob(); void openPortByRepo(repository); } : undefined}
+        />
+      )}
+      {screenOff && <ScreenOff onWake={() => setScreenOff(false)} />}
 
       {toast && (
         <div className="toast-banner" role="status">

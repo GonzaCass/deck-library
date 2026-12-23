@@ -8,15 +8,17 @@ import os,pathlib,re,shutil
 EXTENSIONS=('xiso','iso','cue','bin','chd','cso','img','z64','n64','v64','sfc','smc','gba','gbc','gb','nes','nds','3ds','cci','nsp','xci','nup','wbfs','rvz','gcm','ciso','wux','wud','wua','rom','wad','pak','pk3','mpq','grp','big','dol','elf','xex','xbe','zip')
 # These also name ordinary files (a port's own archive, a program): they only count next to a verb that asks for them.
 AMBIGUOUS={'zip','bin','elf','dol','big','img','pak','xex','xbe'}
-FOLDERS=('original_isos','original_iso','isos','iso','roms','rom','disc','discs','disk','gamefiles','game_files','gamedata','game_data','game','games','original','originals','orig','dump','assets','data','input','inputs','baserom','baseroms')
+FOLDERS=('original_isos','original_iso','discimage','discimages','disc_image','disc_images','isos','iso','roms','rom','disc','discs','disk','gamefiles','game_files','gamedata','game_data','game','games','original','originals','orig','dump','assets','data','input','inputs','baserom','baseroms')
 NOT_FOLDERS={'src','source','build','docs','doc','tools','cmake','include','lib','libs','bin','out','scripts','test','tests','node_modules','.git','http','https','github','linux','windows','macos','win32','win64','x64','x86','x86_64','release','releases','debug','or','and','usr','home','etc','opt','appdata','users','recompiledfuncs','saves','save','savedata','mods','mod','bios','licenses','third-party-licenses','cache','logs','config','exefs','romfs','sce_module','sce_sys','textures','screenshots','patches','switch','documents','downloads','backups',*EXTENSIONS}-{'rom'}
 # Files of a game folder, saves or firmware: naming one does not say where a disc or ROM goes.
 NOT_ORIGINALS=re.compile(r'^(?:eboot|eeprom|param|gamedata|gamecontrollerdb|scph.*|ps[-_]?bios.*|bios.*|openbios.*|rtc|sram|memcard.*|autoexec)\.',re.I)
-VERB=re.compile(r'\b(?:put|place|copy|drop|supply|rename|colocar|coloc[aá]|copiar|copi[aá]|poner|pon[eé]|mover|coloque|colocar|placer|copier|kopier\w*|legen?)\b',re.I)
+VERB=re.compile(r'\b(?:put|placed? (?:at|in|inside)|place|copy|drop|supply|rename|colocar|coloc[aá]|copiar|copi[aá]|poner|pon[eé]|mover|coloque|colocar|placer|copier|kopier\w*|legen?)\b',re.I)
 EXT=re.compile(r'(?<![\w/])\*?\.('+'|'.join(EXTENSIONS)+r')\b|\b('+'|'.join(e for e in EXTENSIONS if e not in AMBIGUOUS and e not in ('rom','big','pak'))+r')s?\b(?=\s+(?:file|image|rom|dump|disc|game|archivo|imagen))|\b(ISO|XISO|CHD|NSP|XCI|NUP|ROM)s?\b')
 TICKED=re.compile(r'`([^`\n]{1,80})`')
 PATH=re.compile(r'(?<![\w:/.$~%\\-])(?:\./)?([A-Za-z0-9_][\w.-]*(?:/[\w.-]+){0,3})/(?![\w/])')
 WORD_FOLDER=re.compile(r'\b(?:the|a|your|la|el|carpeta|directorio)?\s*["“\'*]*([A-Za-z0-9_-]{2,30})["”\'*]*\s+(?:sub)?(?:folder|directory|dir|carpeta)\b|\b(?:folder|directory|carpeta)\s+(?:named|called|llamada)?\s*["“\'*]*([A-Za-z0-9_-]{2,30})',re.I)
+# `any-name` folder: the project gave it that name on purpose, so it does not have to be a usual one.
+NAMED_FOLDER=re.compile(r'\b(?:in(?:to|side)?|en)\s+(?:the|a|la|una)?\s*(?:(?:folder|directory|carpeta)\s+(?:named|called|llamada)?\s*`([\w./-]{2,40})`|`([\w./-]{2,40})`\s+(?:sub)?(?:folder|directory|carpeta)\b)',re.I)
 BESIDE=re.compile(r'(?:next to|beside|alongside|same (?:folder|directory) (?:as|with)|junto (?:a|al)|(?:folder|directory) (?:with|containing|where)|root (?:folder|directory)?\s*of (?:the|this)|(?:project|repo(?:sitory)?|port)(?:\'s)? root)',re.I)
 FILENAME=re.compile(r'^(?:\./)?((?:[\w.-]+/){0,3})([\w.\- ()]{1,60}\.(?:'+'|'.join(e for e in EXTENSIONS if e not in ('elf','dol','xex','xbe'))+r'))$',re.I)
 DOCS=re.compile(r'^(?:readme|start.?here|steam.?deck|install|setup|how.?to|instructions?|leeme|getting.?started|quick.?start|usage)[\w. -]*(?:\.(?:md|txt|rst))?$',re.I)
@@ -26,7 +28,7 @@ MAX_DOC=200_000
 SOURCE=re.compile(r'\b(?:git (?:clone|submodule)|cmake|--config|gitignore|git-?ignored|(?:repository|repo|project|source)(?:\'s)? (?:root|tree|directory|folder)|root of (?:the|this) (?:repo\w*|project|source\w*)|from source|not committed|n64recomp|generate(?:d|s)? (?:the )?(?:code|sources?)|build\.sh|makefile)\b',re.I)
 RELEASE=re.compile(r'\b(?:download|descargar?|unzip|grab|get)\b[^.]{0,90}(?:\brelease|\.zip|\.7z|\.tar)',re.I)
 # The port has its own way of asking for the file when it opens.
-ASKS=re.compile(r'\b(?:choose|select|pick|browse|point (?:it|the \w+) (?:at|to)|import|load|locate|asks? (?:you )?for|prompts? (?:you )?for|drag|elegir|eleg[ií]|seleccionar?)\b[^.;]{0,110}\b(?:rom|iso|xiso|disc|dump|cue|chd|nsp|xci|nup|image|cartridge|copia)\b',re.I)
+ASKS=re.compile(r'\b(?:choose|select|pick|browse|point (?:it|the \w+) (?:at|to)|import|load|locate|asks? (?:you )?for|prompts? (?:you )?for|drag|elegir|eleg[ií]|seleccionar?)\b[^.;]{0,110}\b(?:rom|iso|xiso|disc|dump|cue|chd|nsp|xci|nup|image|cartridge|copia)\b|\b(?:choose|select|pick|locate|asks? (?:you )?for|elegir|eleg[ií]|seleccionar?)\b[^.;]{0,60}\b(?:game (?:folder|directory|files)\b|carpeta del juego\b)',re.I)
 
 # Where the port keeps its own copy, or its saves: not an instruction.
 KEPT=re.compile(r'\b(?:kept|keeps|stored|remembers?|portable\.txt|uninstall\w*|app-private|will be (?:kept|saved)|mount the)\b',re.I)
@@ -89,6 +91,10 @@ def read_sentence(sentence):
         for match in WORD_FOLDER.finditer(sentence):
             value=next((g for g in match.groups() if g),'')
             if value.casefold() in FOLDERS:folder=clean_folder(value);score=3;break
+    if not folder:
+        match=NAMED_FOLDER.search(sentence);value=match and clean_folder(match[1] or match[2])
+        # Not where settings live, nor where the files of an already extracted game go.
+        if value and not re.search(r'config|setting|save|extracted|extra[ií]do',value+' '+sentence,re.I):folder=value;score=4
     if len(names)>1:filename=''
     if not folder and BESIDE.search(sentence):folder='.';score=2
     if not folder:return None

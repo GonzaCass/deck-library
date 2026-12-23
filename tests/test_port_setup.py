@@ -7,6 +7,11 @@ from deck_library.models import Entry,Store,atomic_json
 
 class ReadsInstructions(unittest.TestCase):
     def hint(self,text,here=''):return port_media.read_document(text,'README.md',here)
+    def test_folders_named_by_the_project(self):
+        self.assertEqual(self.hint('Place your own copy (`.bin` or `.iso`) in a `discimage` folder beside the executable.')['folder'],'discimage')
+        found=self.hint('Your own disc as a raw BIN, placed at `disc/disc1.bin`.');self.assertEqual((found['folder'],found['filename']),('disc','disc1.bin'))
+        for text in ('Copy your ROM: it is in the `my-config` folder.','Copy your extracted `.iso` files into the `game_data_root` folder.'):self.assertIsNone(self.hint(text),text)
+        self.assertTrue(port_media.asks_itself('Start the program and pick your game folder.'));self.assertFalse(port_media.asks_itself('An agent can browse the game files and make mods.'))
     def test_real_wordings(self):
         for text,folder,name,extension in (
             ('1. Put your disc images (`.iso`) in `original_isos/`, or drop one onto the\n   launcher\'s window.','original_isos','','iso'),

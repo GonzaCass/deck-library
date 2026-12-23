@@ -272,6 +272,7 @@ def target_for(entry,config_dir=None):
     raise ValueError('Este programa todavía no tiene adaptador de ajustes.')
 
 def ini_parser(text):
+    text=text.lstrip('\ufeff')  # PPSSPP and Windows editors write a byte order mark
     parser=configparser.ConfigParser(interpolation=None,strict=False);parser.optionxform=str
     if text.strip():parser.read_string(text)
     return parser
@@ -304,7 +305,7 @@ def patch_ini(text,updates,spaced=False):
         for key,value in updates.get(name,{}).items():
             if (name,key) not in seen:out.append(key+(' = ' if spaced else '=')+scalar(value));seen.add((name,key))
         out.extend(trailing)
-    for line in text.splitlines():
+    for line in text.lstrip('\ufeff').splitlines():
         header=re.fullmatch(r'\s*\[([^]]+)\]\s*',line)
         if header:
             flush(section);section=header[1];known.add(section);out.append(line);continue
@@ -326,13 +327,53 @@ def patch_flat_ini(text,updates):
     """patch_ini for a file with no sections: only the given keys change; comments, order and other keys stay."""
     return '\n'.join(patch_ini(flat_ini(text),{'options':updates}).splitlines()[1:])+'\n'
 
+#: Options that newer emulators no longer read. They stay valid in profiles; nothing offers them any more.
+RETIRED={('duckstation','Display','MaxFPS')}
+
+def written_keys(adapter,settings,current=None):
+    """The keys an emulator reads for these settings. Several were renamed: the old name stays for older versions and the new one is added."""
+    result={section:dict(items) for section,items in settings.items()};current=current or {}
+    def has(section,*keys):return any(key in settings.get(section,{}) for key in keys)
+    def now(section,key,default):return settings.get(section,{}).get(key,current.get(section,{}).get(key,default))
+    if adapter=='dolphin' and has('Video_Settings','MaxAnisotropy'):result.setdefault('Video_Enhancements',{})['MaxAnisotropy']=settings['Video_Settings']['MaxAnisotropy']
+    if adapter=='azahar' and has('Renderer','use_vsync_new'):result['Renderer']['use_vsync']=settings['Renderer']['use_vsync_new']
+    if adapter=='duckstation':
+        gpu=result.get('GPU',{})
+        if has('GPU','TrueColor','ScaledDithering'):gpu['DitheringMode']='TrueColor' if now('GPU','TrueColor',False) else 'Scaled' if now('GPU','ScaledDithering',True) else 'Unscaled'
+        if has('GPU','DisableInterlacing'):gpu['DeinterlacingMode']='Progressive' if gpu['DisableInterlacing'] else 'Adaptive'
+        if has('GPU','ForceNTSCTimings'):gpu['ForceVideoTiming']='NTSC' if gpu['ForceNTSCTimings'] else 'Disabled'
+        for key in ('PGXPCPU','PGXPPreserveProjFP','PGXPVertexCache'):
+            if key in gpu:gpu[key]='Enabled' if gpu[key] else 'Disabled'  # both the old switch and the new three-way option accept these
+        if has('Display','IntegerScaling','LinearFiltering'):
+            whole,smooth=now('Display','IntegerScaling',False),now('Display','LinearFiltering',True)
+            result['Display']['Scaling']=('BilinearInteger' if smooth else 'NearestInteger') if whole else 'BilinearSmooth' if smooth else 'Nearest'
+    return result
+
+def read_keys(adapter,groups):
+    """The inverse of written_keys: what a file from a newer emulator says, under the names profiles use."""
+    groups={section:dict(items) for section,items in groups.items()}
+    if adapter=='dolphin' and 'MaxAnisotropy' in groups.get('Video_Enhancements',{}):groups.setdefault('Video_Settings',{})['MaxAnisotropy']=groups['Video_Enhancements']['MaxAnisotropy']
+    if adapter=='azahar':
+        renderer=groups.get('Renderer',{})
+        for suffix in ('','\\use_global','\\default'):
+            if 'use_vsync'+suffix in renderer:renderer['use_vsync_new'+suffix]=renderer['use_vsync'+suffix]
+    if adapter=='duckstation':
+        gpu,display=groups.get('GPU',{}),groups.get('Display',{});mode=gpu.get('DitheringMode')
+        if mode:gpu['TrueColor']=str(mode.startswith('TrueColor')).lower();gpu['ScaledDithering']=str(mode.startswith('Scaled')).lower()
+        if 'DeinterlacingMode' in gpu:gpu['DisableInterlacing']=str(gpu['DeinterlacingMode']=='Progressive').lower()
+        if 'ForceVideoTiming' in gpu:gpu['ForceNTSCTimings']=str(gpu['ForceVideoTiming'].startswith('NTSC')).lower()
+        for key in ('PGXPCPU','PGXPPreserveProjFP','PGXPVertexCache'):
+            if gpu.get(key) in ('Enabled','Disabled'):gpu[key]=str(gpu[key]=='Enabled').lower()
+        if 'Scaling' in display:display['IntegerScaling']=str(display['Scaling'].endswith('Integer')).lower();display['LinearFiltering']=str(display['Scaling'].startswith('Bilinear')).lower()
+    return groups
+
 def preview(entry,value,config_dir=None):
     if not compatible(entry,value):raise ValueError('El perfil no corresponde a este juego o programa.')
     if not automatic(value):raise ValueError('Este perfil es una guía de aplicación manual; sus instrucciones no se ejecutan.')
     path=target_for(entry,config_dir);old=path.read_text() if path.exists() else '';adapter=adapter_for(entry)
-    previous=tomllib.loads(old) if adapter in ('wiicompiled','project2099','narutorise') else ini_parser(flat_ini(old) if adapter=='longshot' else old);changes=[]
+    previous=tomllib.loads(old) if adapter in ('wiicompiled','project2099','narutorise') else read_keys(adapter,{s:dict(v) for s,v in ini_parser(flat_ini(old) if adapter=='longshot' else old).items()});changes=[]
     for section,items in value['settings'].items():
-        current=(previous if adapter in ('project2099','narutorise') else previous.get(section,{})) if isinstance(previous,dict) else previous[section] if previous.has_section(section) else {}
+        current=previous if adapter in ('project2099','narutorise') else previous.get(section,{})
         for key,new in items.items():changes.append((section+'.'+key,current.get(key,'predeterminado'),new))
     return path,changes
 
@@ -348,11 +389,16 @@ def apply(entry,value,store=None,config_dir=None):
     elif adapter=='longshot':new=patch_flat_ini(old,value['settings']['options'])
     else:
         updates={}
-        for section,items in value['settings'].items():
+        for section,items in written_keys(adapter,value['settings'],current_values(entry,config_dir)).items():
             for key,setting in items.items():
                 updates.setdefault(section,{})[key]=setting
                 if adapter in ('eden','azahar'):updates[section][key+'\\default']='false';updates[section][key+'\\use_global']='false'
-        new=patch_ini(old,updates,spaced=adapter=='duckstation')
+        base=old
+        if adapter=='ppsspp' and not old:
+            # A game's own file replaces the general settings, so a new one starts as a copy of them, as PPSSPP does.
+            try:base=(path.parent/'ppsspp.ini').read_text(encoding='utf-8-sig')
+            except OSError:pass
+        new=patch_ini(base,updates,spaced=adapter=='duckstation')
     path.parent.mkdir(parents=True,exist_ok=True);fd,name=tempfile.mkstemp(prefix='.preset-',dir=path.parent)
     try:
         with os.fdopen(fd,'w') as out:out.write(new);out.flush();os.fsync(out.fileno())
@@ -426,8 +472,8 @@ def global_values(entry,config_dir=None):
     for path in paths:
         try:result.update({s:dict(v) for s,v in ini_parser(path.read_text()).items() if s!='DEFAULT'})
         except OSError:continue
-    if adapter=='dolphin':return {'Video_'+s:v for s,v in result.items()}
-    return result
+    if adapter=='dolphin':result={'Video_'+s:v for s,v in result.items()}
+    return read_keys(adapter,result)
 
 def automatic(value):
     return value['adapter']['id'] not in ('instructions','mgba') and bool(value['settings'])
@@ -456,7 +502,7 @@ def current_values(entry,config_dir=None):
     content=path.read_text() if path and path.exists() else ''
     if adapter in ('wiicompiled','project2099','narutorise'):
         parsed=tomllib.loads(content);local={'runtime':parsed} if adapter in ('project2099','narutorise') else parsed
-    else:local={s:dict(v) for s,v in ini_parser(flat_ini(content) if adapter=='longshot' else content).items() if s!='DEFAULT'}
+    else:local=read_keys(adapter,{s:dict(v) for s,v in ini_parser(flat_ini(content) if adapter=='longshot' else content).items() if s!='DEFAULT'})
     result={}
     for section,options in REGISTRY[adapter].items():
         group=local.get(section,{})

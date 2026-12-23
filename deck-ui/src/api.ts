@@ -71,6 +71,14 @@ export interface PortJob {
   status: 'running' | 'done' | 'needs_files' | 'cancelled' | 'error';
   message: string;
   game_id?: string;
+  kind?: 'install' | 'update' | 'prepare' | 'tool';
+  /** Known only while the current step reports it. */
+  percent?: number | null;
+  elapsed?: number;
+  /** Whether the player has already seen how it ended. */
+  seen?: boolean;
+  /** Seconds since the start, and the line. */
+  log?: Array<[number, string]>;
 }
 
 export interface Switch2Emulator {
@@ -472,6 +480,20 @@ export async function installPort(repository: string, game = '') {
 
 export async function fetchJobs() {
   return request<{ jobs: PortJob[] }>('/api/jobs');
+}
+
+export async function fetchJob(repository: string) {
+  return request<PortJob>(`/api/job?repository=${encodeURIComponent(repository)}`);
+}
+
+export async function markJobSeen(repository: string) {
+  return request<{ seen: boolean }>('/api/job/seen', { method: 'POST', body: JSON.stringify({ repository }) });
+}
+
+/** Ask SteamOS to play an interface sound. Null when there is no bridge; false when the system has no player. */
+export async function playSystemSound(name: string, volume: number): Promise<boolean | null> {
+  const res = await request<{ played: boolean }>('/api/sound', { method: 'POST', body: JSON.stringify({ name, volume }) });
+  return res ? res.played : null;
 }
 
 export async function checkUpdatesNow() {
