@@ -563,9 +563,9 @@ export default function App() {
   }, [jobs, openJob]);
 
   const handleInstallPort = useCallback(
-    async (repository: string, displayName: string, game = '') => {
+    async (repository: string, displayName: string, game = '', version = '') => {
       sound.confirmChime();
-      const res = await installPort(repository, game);
+      const res = await installPort(repository, game, version);
       if (res.ok && res.data) {
         addJob(res.data);
         if (res.data.status !== 'running') showToast(`${displayName}: ${res.data.message}`);
@@ -1938,7 +1938,7 @@ export default function App() {
           onHide={hideJob}
           onScreenOff={() => setScreenOff(true)}
           onReported={(id) => setJobs((prev) => ({ ...prev, [openJob]: { ...prev[openJob], reported: id } }))}
-          onRetry={jobs[openJob].status === 'error' && (jobs[openJob].kind === 'update' || jobs[openJob].kind === 'install') ? () => void handleInstallPort(jobs[openJob].repository, jobs[openJob].name) : undefined}
+          onRetry={jobs[openJob].status === 'error' && (jobs[openJob].kind === 'update' || jobs[openJob].kind === 'install') ? () => void handleInstallPort(jobs[openJob].repository, jobs[openJob].name, '', jobs[openJob].version) : undefined}
           onPlay={jobs[openJob].status === 'done' && jobGame(jobs[openJob]) ? () => { const id = jobGame(jobs[openJob])!.id; hideJob(); void playById(id); } : undefined}
           onContinue={jobs[openJob].status === 'needs_files' ? () => { const repository = jobs[openJob].repository; hideJob(); void openPortByRepo(repository); } : undefined}
         />

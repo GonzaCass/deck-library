@@ -311,3 +311,34 @@ test('a task that failed can be reported and tried again', async ({ page }) => {
   expect(sent).toEqual([false, true]);
   expect(problems).toEqual([]);
 });
+
+test('a version of a port can be chosen, and trying again keeps it', async ({ page }) => {
+  page.setDefaultTimeout(6000);
+  const asked: string[] = [];
+  const row = (title: string, note: string, action?: string) => ({ title, note, detail: '2026-11-15', ok: action ? null : true, actions: action ? [{ id: action, label: 'Usar', tone: '', job: false, confirm: '', disabled: false }] : [] });
+  const job = { name: 'Un port', status: 'error', kind: 'install', version: 'v0.1.4', seen: false, message: 'No se pudo preparar la versión elegida.', elapsed: 3, log: [] };
+  let repository = '';
+  await page.route(/\/api\/tool\/form/, (route) => route.fulfill({ json: { id: 'version', scope: 'port', group: 'Instalación', label: 'Elegir la versión', text: '', tone: '', intro: '', actions: [], fields: [
+    { type: 'info', text: 'Una versión anterior queda fija.', tone: '' }, { type: 'rows', text: '', rows: [row('v0.1.5', 'En uso · Última'), row('v0.1.4', '', 'use:v0.1.4'), row('v0.1.3', 'Preliminar', 'use:v0.1.3')] }] } }));
+  await page.route(/\/api\/tool\/run/, (route) => {
+    const body = route.request().postDataJSON();
+    asked.push(body.action); repository = body.target;
+    return route.fulfill({ json: { message: '', job: { ...job, repository, status: 'running' } } });
+  });
+  await page.route(/\/api\/jobs\?/, (route) => route.fulfill({ json: { jobs: repository ? [{ ...job, repository }] : [] } }));
+  await page.route(/\/api\/job\?/, (route) => route.fulfill({ json: { ...job, repository } }));
+  await page.route(/\/api\/port\/install/, (route) => { asked.push(route.request().postDataJSON().version); return route.fulfill({ json: { ...job, repository } }); });
+  await open(page);
+  await section(page, 'Conseguir ports');
+  await page.locator('main .port-card-button').first().click();
+  await page.getByRole('button', { name: /Elegir la versión/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Elegir la versión' });
+  await expect(dialog.getByRole('button', { name: 'Usar' })).toHaveCount(2);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: 'e2e/results/port-version.png' });
+  await dialog.getByRole('button', { name: 'Usar' }).first().click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect.poll(() => asked).toEqual(['use:v0.1.4', 'v0.1.4']);
+  expect(problems).toEqual([]);
+});

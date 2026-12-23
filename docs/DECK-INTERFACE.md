@@ -1,5 +1,11 @@
 # Interfaz y modo Juego
 
+## 2.2.0 — Versiones de los ports
+
+Al actualizar un port se guarda la versión anterior. Ahora queda solo la última que funcionaba y las demás se borran solas, al terminar una actualización y al abrir la app. No se borra nada si la versión instalada no está lista para jugar, si la copia está en uso o si tiene una partida o un juego propio que no está en las versiones que quedan.
+
+**Elegir la versión**, en la página de cada port, instala cualquiera de las versiones publicadas que tengan paquete para la Deck. Las partidas pasan a la versión elegida. Una versión anterior queda fija: no se actualiza ni aparece en Actualizaciones hasta elegir otra vez la última. Si no se puede preparar, vuelve la que estaba instalada. Los ports que se bajan de su propio sitio solo publican la versión actual y no tienen esta opción.
+
 ## 2.1.0 — Tareas largas y errores
 
 Instalar o actualizar abre una ventana con el progreso, el tiempo y el registro. Se puede seguir usando la app: la tarea queda a la vista abajo, y **Apagar pantalla** deja la ventana en negro hasta que se toca un botón. El final se conserva hasta verlo, también después de cerrar la app.

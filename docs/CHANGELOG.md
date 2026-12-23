@@ -4,6 +4,7 @@ Every release has its notes on [GitHub](https://github.com/GonzaCass/deck-librar
 
 | Version | Date | Title |
 | --- | --- | --- |
+| [2.2.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.2.0) | 2026-12-23 | Choose the version of a port, and old port versions are removed on their own to free space |
 | [2.1.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.1.0) | 2026-12-23 | Smoother window, long tasks with progress and log, failed port updates go back to the earlier version, and error reports from the app |
 | [2.0.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.0.0) | 2026-12-23 | New interface and icon, guided files for each port, requests inside the app, and games and saves from the PC with Deckstop |
 | [1.6.4](https://github.com/GonzaCass/deck-library/releases/tag/v1.6.4) | 2026-11-29 | Longshot (Ocarina of Time, Switch 2) with two Deck profiles, first-run shortcuts, a port variant picker and ports named after their game |

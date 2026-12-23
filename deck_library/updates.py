@@ -170,6 +170,8 @@ def reconcile_ports(state,store):
         state[key]=[row for row in state.get(key) or [] if not (
             installed.get(str(row.get('repository','')).lower(),{}).get('tag') and
             not is_newer(row.get('latest'),installed[str(row['repository']).lower()]['tag']))]
+    # A version the person chose stays until they choose another.
+    state['catalog']=[row for row in state['catalog'] if not installed.get(str(row.get('repository','')).lower(),{}).get('held')]
     # A version that was downloaded but never prepared is still pending: the last one that worked is the installed one.
     from .ports import last_working
     offered={str(row.get('repository','')).lower() for key in ('catalog','ports') for row in state[key]}

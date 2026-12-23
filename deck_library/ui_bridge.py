@@ -361,7 +361,7 @@ def _preset_name(name: str) -> str:
     return game + mark + translate(profile) if mark else name
 
 
-OWN_STEPS = re.compile(r'^(Descargando|Extrayendo|Desempaquetando|Instalando|Preparando|Compilando|Copiando|Verificando|Comprobando|Buscando|Generando|Convirtiendo|Aplicando|En espera)\b')
+OWN_STEPS = re.compile(r'^(Descargando|Extrayendo|Desempaquetando|Instalando|Preparando|Compilando|Copiando|Verificando|Comprobando|Buscando|Generando|Convirtiendo|Aplicando|Borrando|En espera)\b')
 
 
 def _step_text(raw: str, shown: str) -> str:
@@ -1186,8 +1186,8 @@ class BridgeState:
         after_list = self.library()
         return {'added': max(0, len(after_list) - before), 'total': len(after_list), 'library': after_list}
 
-    def install_port(self, repository: str, game: str = '') -> dict:
-        """Install or update a port. `game` is the library entry whose file has to be used as the original."""
+    def install_port(self, repository: str, game: str = '', version: str = '') -> dict:
+        """Install or update a port. `game` is the library entry whose file has to be used as the original; `version`, a published tag instead of the latest."""
         source = next((e.source for e in self.store.load() if e.id == game and e.kind == 'emulated'), '') if game else ''
         repo_key = repository.strip().lower()
         item = self.catalog_by_repo.get(repo_key) or {'name': repository.strip(), 'repository': repository.strip()}
@@ -1197,6 +1197,7 @@ class BridgeState:
 
         from .port_setup import find_record
         port_known = bool(find_record(self.store, item['repository'])[1])
+        first = 'Descargando la versión elegida…' if version else 'Descargando la última versión…'
 
         def work(progress, cancel):
             from . import port_setup, updates
@@ -1214,9 +1215,11 @@ class BridgeState:
                     current, missing = None, True
                 if current and not missing and in_use([current]):
                     raise ValueError('Cerrar el juego antes de actualizarlo.')
-            progress('Descargando la última versión…')
+            # A chosen version whose folder is gone comes back as it was.
+            wanted = version or (str(previous.get('tag') or '') if missing and previous.get('held') else '')
+            progress(first)
             install_root = ports.ports_root()
-            record = ports.install(target, self.store, install_root, progress, cancel=cancel, replace=bool(previous), reinstall_missing=missing)
+            record = ports.install(target, self.store, install_root, progress, cancel=cancel, replace=bool(previous), reinstall_missing=missing, **({'tag': wanted} if wanted else {}))
             since = started if previous and not missing else None
             old = port_setup.replaced_folder(record, started) if since else None
             self._add_port_entries(item, record)
@@ -1229,7 +1232,8 @@ class BridgeState:
                 result['tag'] = str(record.get('tag') or '')
                 result['from_tag'] = str(previous.get('tag') or '')
                 if self._undo_update(item, previous, old, pending, record, result['reason']):
-                    result['message'] = 'No se pudo preparar la versión nueva. Se volvió a la anterior y la actualización sigue pendiente.'
+                    result['message'] = ('No se pudo preparar la versión elegida. Se volvió a la que estaba instalada.' if version else
+                                         'No se pudo preparar la versión nueva. Se volvió a la anterior y la actualización sigue pendiente.')
                 return result
             try:
                 if record.get('tag'):
@@ -1240,9 +1244,19 @@ class BridgeState:
             if source and result['status'] == 'needs_files':
                 port_setup.use(item, source, self.store, progress, cancel, load_app_settings(self.store))
                 result = self._finish_port(item, progress, cancel)
+            if result['status'] == 'done':
+                self.tidy_versions(record['repository'], progress)
             return result
 
-        return self._port_job(item, work, 'Descargando la última versión…', 'update' if port_known else 'install')
+        return self._port_job(item, work, first, 'update' if port_known and not version else 'install', version)
+
+    def tidy_versions(self, repository: str = '', progress=None):
+        """Free the space of earlier versions of the ports. The caller holds `port_queue`."""
+        from . import port_versions
+        try:
+            port_versions.tidy(self.store, repository, progress=progress)
+        except Exception as error:  # the update itself went well
+            print('port versions:', error, file=sys.stderr)
 
     def _undo_update(self, item: dict, previous: dict | None, old, pending: dict | None, failed: dict | None = None, reason: str = '') -> bool:
         """Put the earlier version of a port back after an update that did not finish, and keep the update on the list."""
@@ -1268,7 +1282,7 @@ class BridgeState:
         self._load_cached_updates()
         return back
 
-    def _port_job(self, item: dict, work, message: str, kind: str = 'tool') -> dict:
+    def _port_job(self, item: dict, work, message: str, kind: str = 'tool', version: str = '') -> dict:
         """Run one long task of a port in the background. They share ports.json, so they go one at a time."""
         repo_key = item['repository'].lower()
         with self.lock:
@@ -1285,6 +1299,7 @@ class BridgeState:
                 'started_at': time.time(),
                 'finished_at': 0,
                 'kind': kind,
+                'version': version,
                 'percent': None,
                 'seen': False,
                 'log': [],
@@ -1691,6 +1706,8 @@ def _update_on_open(state: BridgeState):
     """What the person chose in «Actualizaciones automáticas». Runs in the background, so the library opens at once."""
     from . import updates
     prefs = load_app_settings(state.store)
+    with state.port_queue:
+        state.tidy_versions()
     if not prefs.get('check_updates', True):
         return
     try:
@@ -2010,7 +2027,7 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                     self._send(200, state.fetch_missing_covers(bool(body.get('fix_aspect', False))))
                     return
                 if parsed.path == '/api/port/install':
-                    self._send(200, state.install_port(str(body.get('repository', '')), str(body.get('game', ''))))
+                    self._send(200, state.install_port(str(body.get('repository', '')), str(body.get('game', '')), str(body.get('version', ''))))
                     return
                 if parsed.path == '/api/port/use':
                     self._send(200, state.port_use(str(body.get('repository', '')), str(body.get('path', ''))))

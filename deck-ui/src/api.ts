@@ -74,6 +74,8 @@ export interface PortJob {
   message: string;
   game_id?: string;
   kind?: 'install' | 'update' | 'prepare' | 'tool';
+  /** The version of the port the person chose, when it is not the latest. */
+  version?: string;
   /** Known only while the current step reports it. */
   percent?: number | null;
   elapsed?: number;
@@ -488,10 +490,10 @@ export async function rescanLibrary() {
   return request<{ added: number; total: number; library: GameItem[] }>('/api/library/scan', { method: 'POST' });
 }
 
-export async function installPort(repository: string, game = '') {
+export async function installPort(repository: string, game = '', version = '') {
   return requestJson<PortJob>('/api/port/install', {
     method: 'POST',
-    body: JSON.stringify({ repository, game }),
+    body: JSON.stringify({ repository, game, version }),
   });
 }
 

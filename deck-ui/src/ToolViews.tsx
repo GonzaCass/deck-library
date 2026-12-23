@@ -176,7 +176,12 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
     setBusy(false);
     if (!res.ok || !res.data) { sound.errorBuzz(); setError(res.error || L('No se pudo completar.', 'It could not be completed.')); return; }
     sound.confirmChime();
-    if (res.data.job) { onJob(res.data.job); return; }
+    if (res.data.job) {
+      onJob(res.data.job);
+      // A tool that starts the installation of a port hands over to that task.
+      if (!res.data.job.repository.startsWith('tool:')) onClose();
+      return;
+    }
     onResult(res.data);
     if (res.data.close) { onClose(); return; }
     setMessage(res.data.message);

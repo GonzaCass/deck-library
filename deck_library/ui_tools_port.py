@@ -56,6 +56,38 @@ class Folder:
         return done('Instalación vinculada.', close=True)
 
 
+def _choosable(c):
+    return not c.item.get('web') and not c.record.get('external_install') and c.item['repository'].casefold() != 'genrythefox0/project-2099'
+
+
+@tool('version', 'port', INSTALL, 'Elegir la versión', 'Instalar una versión anterior si la última no anda bien.', when=_choosable)
+class Version:
+    def form(c):
+        from .i18n import translate
+        current = c.record.get('tag', '')
+        try:
+            found = ports.versions(c.item, c.store)
+        except (OSError, ValueError) as error:
+            return {'fields': [info('No se pudo consultar la lista de versiones.', 'warn'), info(error)]}
+        lines = []
+        for value in found:
+            using = value['tag'] == current
+            marks = (('En uso', using), ('Última', value['latest']), ('Preliminar', value['preview']), ('Windows con Proton', value['proton']))
+            button = [] if using and not (value['latest'] and c.record.get('held')) else [action('latest' if value['latest'] else 'use:' + value['tag'], 'Usar')]
+            lines.append(row(value['tag'], ' · '.join(translate(text) for text, shown in marks if shown), value['date'], button, True if using else None))
+        fields = [info('Las partidas pasan a la versión elegida. Una versión anterior puede no abrir una partida hecha en otra más nueva; la versión que se reemplaza queda guardada.')]
+        if c.record.get('held'):
+            fields.append(info('Esta versión queda fija y no recibe actualizaciones. Para volver a recibirlas, elegir la última.'))
+        else:
+            fields.append(info('Una versión anterior queda fija: no se actualiza hasta elegir la última.'))
+        return {'fields': [*fields, rows(lines, 'No hay versiones publicadas que se puedan instalar en la Deck.')]}
+
+    def run(c, name, progress, cancel):
+        if name != 'latest' and not name.startswith('use:'):
+            raise ValueError('Acción no válida.')
+        return done('', job=c.state.install_port(c.repository, version='' if name == 'latest' else name[4:]))
+
+
 @tool('program', 'port', INSTALL, 'Programa que abre el juego', 'Cambiarlo si el port no arranca o abre otra cosa.', when=_installed)
 class Program:
     def form(c):

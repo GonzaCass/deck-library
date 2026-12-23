@@ -10,5 +10,20 @@
   "Versión: ": "Version: ",
   "falló la actualización": "the update failed",
   "falló la instalación": "the installation failed",
-  "falló una tarea": "a task failed"
+  "falló una tarea": "a task failed",
+  "Borrando las versiones viejas del port": "Deleting the old versions of the port",
+  "Elegir la versión": "Choose the version",
+  "Instalar una versión anterior si la última no anda bien.": "Install an earlier version if the latest does not run well.",
+  "No se pudo consultar la lista de versiones.": "The list of versions could not be read.",
+  "En uso": "In use",
+  "Última": "Latest",
+  "Preliminar": "Pre-release",
+  "Windows con Proton": "Windows with Proton",
+  "Las partidas pasan a la versión elegida. Una versión anterior puede no abrir una partida hecha en otra más nueva; la versión que se reemplaza queda guardada.": "Saves move to the chosen version. An earlier version may not open a save made in a newer one; the version being replaced is kept.",
+  "Esta versión queda fija y no recibe actualizaciones. Para volver a recibirlas, elegir la última.": "This version is fixed and gets no updates. To get them again, choose the latest.",
+  "Una versión anterior queda fija: no se actualiza hasta elegir la última.": "An earlier version stays fixed: it is not updated until the latest is chosen.",
+  "No hay versiones publicadas que se puedan instalar en la Deck.": "There are no published versions that can be installed on the Deck.",
+  "Este port solo publica su última versión.": "This port only publishes its latest version.",
+  "Descargando la versión elegida…": "Downloading the chosen version…",
+  "No se pudo preparar la versión elegida. Se volvió a la que estaba instalada.": "The chosen version could not be prepared. The one that was installed is back."
 }

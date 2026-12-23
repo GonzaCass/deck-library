@@ -614,6 +614,29 @@ def release_for(repo,get=fetch_json,*,runtime='auto'):
     if not rows:raise ValueError('El proyecto no tiene versiones publicadas.')
     return rows[0]
 
+def _runtime_for(repo,previous):
+    """A port installed with Proton stays with it, unless its project now has a native package."""
+    from .port_recipes import RECIPES
+    return 'proton' if (previous or {}).get('runtime')=='proton' and not RECIPES.get(repo.lower(),{}).get('prefer_native_release') else 'auto'
+
+def versions(item,store=None,get=fetch_json):
+    """The published versions of a port that can be installed here, newest first: {tag, date, preview, proton, latest}.
+
+    Ports that come from their own website only publish the current one, so theirs is an empty list."""
+    item=clean(item)
+    if not item or item['web']:return []
+    repo=item['repository'];previous=records(store or Store()).get(repo,{});runtime=_runtime_for(repo,previous)
+    rows=get(f'https://api.github.com/repos/{repo}/releases?per_page=30');found=[]
+    for release in rows if isinstance(rows,list) else []:
+        tag=release.get('tag_name') if isinstance(release,dict) and not release.get('draft') else None
+        plan=package_plan(item,release.get('assets',[]),runtime) if tag else None
+        if plan:found.append({'tag':str(tag),'date':str(release.get('published_at') or '')[:10],'preview':bool(release.get('prerelease')),'proton':plan['runtime']=='proton','latest':False})
+    if found:
+        # GitHub's own redirect says which one is the latest without using the hourly limit.
+        latest=(web_latest_tag(repo) if get is fetch_json and not _prefers_previews(repo) else '') or str(release_for(repo,get,runtime=runtime).get('tag_name',''))
+        for row in found:row['latest']=row['tag']==latest
+    return found
+
 def is_reviewed(item):
     """True for entries Deck Library itself reviewed: built-in recommendations and ports with a reviewed recipe."""
     from .port_recipes import RECIPES
@@ -828,10 +851,10 @@ def find_executable(folder,repository=''):
         if match:return match[0]
     return ''
 
-def install(item,store=None,root=None,progress=print,get=fetch_json,replace=False,web=None,runner=None,transfer=None,cancel=None,runtime='auto',reinstall_missing=False):
-    """Install or update one catalog port. Returns the stored record."""
+def install(item,store=None,root=None,progress=print,get=fetch_json,replace=False,web=None,runner=None,transfer=None,cancel=None,runtime='auto',reinstall_missing=False,tag=''):
+    """Install or update one catalog port. Returns the stored record. With `tag`, that version is installed and stays until another is chosen."""
     from . import port_packages
-    check_cancel(cancel);requested_runtime=runtime;runtime='linux'
+    check_cancel(cancel);requested_runtime=runtime;runtime='linux';chosen=tag
     store=store or Store();root=pathlib.Path(root or ports_root());item=clean(item)
     if item is None:raise ValueError('Entrada de catálogo inválida.')
     previous=records(store).get(item['repository'],{})
@@ -848,14 +871,14 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
     if replace and previous.get('folder'):
         if not isinstance(previous['folder'],str) or not FOLDER.fullmatch(previous['folder']):raise ValueError('La carpeta registrada del port no es válida.')
         item={**item,'folder':previous['folder']}
-    from .port_recipes import RECIPES
-    if replace and requested_runtime=='auto' and previous.get('runtime')=='proton' and not RECIPES.get(item['repository'].lower(),{}).get('prefer_native_release'):requested_runtime='proton'
+    if chosen and item['web']:raise ValueError('Este port solo publica su última versión.')
+    if replace and requested_runtime=='auto':requested_runtime=_runtime_for(item['repository'],previous)
     if item['web']:
         resolved=(web or resolve_web)(item['web'])
         if urllib.parse.urlparse(resolved['url']).hostname not in WEB_HOSTS:raise ValueError('La descarga apunta a un servidor no permitido.')
         asset={'name':resolved['name'],'browser_download_url':resolved['url'],'digest':('sha256:'+resolved['sha256']) if resolved.get('sha256') else '','size':resolved.get('size') or 0};tag=resolved['tag']
     else:
-        release=release_for(item['repository'],get,runtime=requested_runtime);plan=package_plan(item,release.get('assets',[]),requested_runtime)
+        release=get('https://api.github.com/repos/'+item['repository']+'/releases/tags/'+urllib.parse.quote(chosen,safe='')) if chosen else release_for(item['repository'],get,runtime=requested_runtime);plan=package_plan(item,release.get('assets',[]),requested_runtime)
         if plan is None:raise ValueError((item.get('source_note','')+' ' if item.get('package_role') else '')+port_packages.summary(None)+' '+release.get('html_url','GitHub'))
         asset=plan['asset'];runtime=plan['runtime']
         if runtime=='proton':
@@ -930,6 +953,7 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
         if item['repository'].lower()=='revivedx/savagewindrecomp' and runtime=='linux':record['args']=['--appimage-extract-and-run']
         if previous.get('inputs'):record['inputs']=dict(previous['inputs'])
         record['install_path']=str(destination.resolve())
+        if chosen:record['held']=True
         if previous.get('game_data_dir'):record['game_data_dir']=previous['game_data_dir']
         if isinstance(previous.get('entry_id'),str) and re.fullmatch(r'[a-f0-9]{20}',previous['entry_id']):record['entry_id']=previous['entry_id']
         if previous.get('steam_deck_fix'):record['steam_deck_fix']=previous['steam_deck_fix']
@@ -967,7 +991,7 @@ def restore(repository,previous,old,store=None):
 
 def last_working(record,home=None):
     """The receipt of the newest earlier version that was ready to play, when the installed one was never prepared; or None."""
-    if not record.get('setup') or record.get('configured') or record.get('external_install'):return None
+    if not record.get('setup') or record.get('configured') or record.get('external_install') or record.get('held'):return None
     try:folder=folder_for(record,home);rows=sorted((folder.parent/'.deck-library-replaced').glob(folder.name+'-*'),reverse=True)
     except (ValueError,OSError):return None
     for row in rows:
@@ -1033,7 +1057,7 @@ def installed_updates(store,get=fetch_json,failures=None,previous=()):
     from .updates import is_newer
     result=[];known={p.get('repository'):p for p in previous if isinstance(p,dict)}
     for repo,record in records(store).items():
-        if record.get('external_install'):continue
+        if record.get('external_install') or record.get('held'):continue
         if record.get('web'):
             try:resolved=resolve_web({'kind':record['web']})
             except (OSError,ValueError):continue

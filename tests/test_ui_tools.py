@@ -34,7 +34,7 @@ class ToolTests(unittest.TestCase):
     def test_every_tool_opens_with_fields_the_interface_can_draw(self):
         self.install();self.state.community.client()
         everything=[]
-        with patch('deck_library.steam.find_accounts',return_value=[]),patch('deck_library.community.Client.search',return_value=[]):
+        with patch('deck_library.steam.find_accounts',return_value=[]),patch('deck_library.community.Client.search',return_value=[]),patch.object(ports,'versions',return_value=[]):
             for scope,target in (('app',''),('game',self.port.id),('game',self.rom.id),('port','ejemplo/juego')):
                 offered=ui_tools.available(self.state,scope,target);self.assertTrue(offered,scope)
                 for card in offered:
