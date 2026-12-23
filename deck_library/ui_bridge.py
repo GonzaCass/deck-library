@@ -1590,7 +1590,15 @@ def _update_on_open(state: BridgeState):
         print('updates:', error, file=sys.stderr)
 
 
+def _close_with(parent: int, server) -> None:
+    """Stop when the window goes away. Steam's «Exit game» kills it without a chance to stop this process, and would keep waiting for it."""
+    while os.getppid() == parent:
+        time.sleep(1)
+    server.shutdown()
+
+
 def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_dir: str | None = None, background: bool = False) -> int:
+    parent = os.getppid()
     store = store or Store()
     repo_root = pathlib.Path(__file__).resolve().parent.parent
     static_root = pathlib.Path(static_dir).resolve() if static_dir else None
@@ -1951,6 +1959,8 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
 
     server = Server(('127.0.0.1', port), Handler)
     actual_port = server.server_address[1]
+    if background:
+        threading.Thread(target=_close_with, args=(parent, server), daemon=True).start()
     print(json.dumps({'port': actual_port, 'token': token, 'version': __version__}), flush=True)
     try:
         server.serve_forever()

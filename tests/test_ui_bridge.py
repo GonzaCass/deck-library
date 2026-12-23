@@ -70,6 +70,27 @@ class UiBridgeAndCatalogTests(unittest.TestCase):
                 ui_bridge._save_prefs(store, {'language': 'en'})
                 self.assertEqual(ui_bridge._load_prefs(store)['language'], 'en')
 
+    def test_the_bridge_ends_when_its_window_is_killed(self):
+        import os, signal, subprocess, sys, time
+        app = pathlib.Path(__file__).resolve().parent.parent / 'app.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            code = ('import subprocess,sys,time;p=subprocess.Popen([sys.executable,sys.argv[1],"bridge","--updates","--demo","--data-dir",sys.argv[2]],'
+                    'stdout=subprocess.PIPE,text=True);print(p.stdout.readline(),p.pid,flush=True);time.sleep(60)')
+            window = subprocess.Popen([sys.executable, '-c', code, str(app), tmp + '/store'], stdout=subprocess.PIPE, text=True, env={**os.environ, 'HOME': tmp})
+            self.assertIn('token', window.stdout.readline())
+            bridge = int(window.stdout.readline())
+            window.send_signal(signal.SIGKILL); window.wait(); window.stdout.close()
+
+            def running():
+                try:
+                    return 'State:\tZ' not in pathlib.Path(f'/proc/{bridge}/status').read_text()
+                except OSError:
+                    return False
+            deadline = time.time() + 10
+            while running() and time.time() < deadline:
+                time.sleep(0.2)
+            self.assertFalse(running())
+
 
 if __name__ == '__main__':
     unittest.main()
