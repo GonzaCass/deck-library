@@ -60,6 +60,8 @@ BUILTIN+=[
  {'name':'The Legend of Zelda: Ocarina of Time (Longshot, Switch 2)','repository':'web/longshot','folderName':'Longshot','category':'Nintendo Switch 2','setup':'longshot','web':{'kind':'longshot'},'cover_title':'Legend of Zelda, The - Ocarina of Time','game_title':'The Legend of Zelda: Ocarina of Time',
   'original_data':{'kind':'nup','destination':'game'},
   'note':'Recompilación nativa de la versión de Switch 2, publicada en git.magicbean.dev (se verifica el SHA-256 de la publicación estable). Necesita el .nup o los archivos extraídos de la copia propia del juego; el constructor la convierte en la Deck y tarda más de una hora.'},
+ {'name':'Super Smash Bros. Ultimate (OpenSmash)','repository':'OpenSmash-Ultimate/OpenSmash-Ultimate','folderName':'OpenSmash-Ultimate','category':'Switch','cover_title':'Super Smash Bros. Ultimate','game_title':'Super Smash Bros. Ultimate','supported_os':['linux','windows'],
+  'note':'Experimental en Linux. El lanzador arma el juego con una copia propia de la versión 13.0.5; puede tardar horas.'},
  # Verified Nintendo Switch 2 static recompilations and native ports (BYOC: require user's own dump / .nup)
  {'name':'Donkey Kong Bananza (DKB Recomp)','repository':'Lucas-blip-png/dkb-pc-recomp','folderName':'DonkeyKongBananza-DKBRecomp','category':'Nintendo Switch 2','cover_title':'Donkey Kong Bananza','game_title':'Donkey Kong Bananza','supported_os':['linux','windows'],
   'original_data':{'kind':'nup','destination':'game'},
@@ -599,6 +601,9 @@ def _prefers_previews(repo):
     recipe=RECIPES.get(repo.lower(),{})
     return bool(recipe.get('prefer_native_preview') or recipe.get('prefer_native_release'))
 
+class NoPackage(ValueError):
+    """The project publishes nothing this app can install: a fact about the project, not a failure to report."""
+
 def release_for(repo,get=fetch_json,*,runtime='auto'):
     """Latest release, or the newest pre-release when the project has no stable one."""
     from .port_recipes import RECIPES
@@ -611,7 +616,7 @@ def release_for(repo,get=fetch_json,*,runtime='auto'):
     except urllib.error.HTTPError as error:
         if error.code!=404:raise
     rows=get(f'https://api.github.com/repos/{repo}/releases?per_page=1')
-    if not rows:raise ValueError('El proyecto no tiene versiones publicadas.')
+    if not rows:raise NoPackage('El proyecto no tiene versiones publicadas.')
     return rows[0]
 
 def _runtime_for(repo,previous):
@@ -879,7 +884,7 @@ def install(item,store=None,root=None,progress=print,get=fetch_json,replace=Fals
         asset={'name':resolved['name'],'browser_download_url':resolved['url'],'digest':('sha256:'+resolved['sha256']) if resolved.get('sha256') else '','size':resolved.get('size') or 0};tag=resolved['tag']
     else:
         release=get('https://api.github.com/repos/'+item['repository']+'/releases/tags/'+urllib.parse.quote(chosen,safe='')) if chosen else release_for(item['repository'],get,runtime=requested_runtime);plan=package_plan(item,release.get('assets',[]),requested_runtime)
-        if plan is None:raise ValueError((item.get('source_note','')+' ' if item.get('package_role') else '')+port_packages.summary(None)+' '+release.get('html_url','GitHub'))
+        if plan is None:raise NoPackage((item.get('source_note','')+' ' if item.get('package_role') else '')+port_packages.summary(None)+' '+release.get('html_url','GitHub'))
         asset=plan['asset'];runtime=plan['runtime']
         if runtime=='proton':
             from .project2099 import proton_path

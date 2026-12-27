@@ -1,0 +1,5 @@
+{
+  "El lanzador del port pide la copia propia de Super Smash Bros. Ultimate y la prepara. La versión de Linux es experimental.": "The port's launcher asks for your own copy of Super Smash Bros. Ultimate and prepares it. The Linux version is experimental.",
+  "Experimental en Linux. El lanzador arma el juego con una copia propia de la versión 13.0.5; puede tardar horas.": "Experimental on Linux. The launcher builds the game from your own copy of version 13.0.5, which can take hours.",
+  "El proyecto no publica un paquete para instalar; no es un error de Deck Library.": "The project has no package to install; this is not a Deck Library error."
+}

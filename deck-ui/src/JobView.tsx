@@ -95,7 +95,7 @@ export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, o
           onScroll={(e) => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
           {preview ? <pre>{preview}</pre> : (live.log ?? []).map(([at, text], i) => <div key={i}><time>{clockOf(at)}</time><span>{text}</span></div>)}
         </div>
-        {shown.status === 'error' && (
+        {shown.status === 'error' && !shown.no_report && (
           <p className="job-report" role="status">
             {problem || (reported
               ? `${L('Reporte enviado', 'Report sent')}: ${reported}.`
@@ -113,7 +113,7 @@ export function JobWindow({ job, cover, platform, onHide, onScreenOff, onPlay, o
             <>
               {onPlay && <button type="button" className="btn-tactile btn-play-glow" data-first onClick={onPlay}><Play size={16} fill="currentColor" /> {L('Jugar', 'Play')}</button>}
               {onContinue && <button type="button" className="btn-tactile btn-play-glow" data-first onClick={onContinue}>{L('Elegir el juego original', 'Choose the original game')}</button>}
-              {shown.status === 'error' && !reported && (
+              {shown.status === 'error' && !shown.no_report && !reported && (
                 <>
                   <button type="button" className="btn-tactile btn-accent-glow" data-first disabled={sending} onClick={() => void report(true)}><Send size={16} /> {sending ? L('Enviando…', 'Sending…') : L('Reportar el error', 'Report the error')}</button>
                   <button type="button" className="btn-tactile" onClick={() => void report(false)}><Eye size={16} /> {preview ? L('Ver el registro', 'See the log') : L('Ver qué se envía', 'See what is sent')}</button>

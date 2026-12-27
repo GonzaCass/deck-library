@@ -1837,7 +1837,8 @@ export default function App() {
           job={jobs[selectedPort.repository.toLowerCase()]}
           version={portVersion}
           onClose={() => setSelectedPort(null)}
-          onInstall={() => void handleInstallPort(selectedPort.repository, selectedPort.game_title || selectedPort.name)}
+          onInstall={(chosen) => void handleInstallPort(selectedPort.repository, selectedPort.game_title || selectedPort.name, '', chosen)}
+          onOpenPort={(repository) => void openPortByRepo(repository)}
           onPlay={(id) => void playById(id)}
           onJob={addJob}
           onTool={openToolFor}

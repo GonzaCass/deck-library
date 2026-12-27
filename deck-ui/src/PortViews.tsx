@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, Check, Download, ExternalLink, File, Folder, FolderOpen, Play, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import {
-  type CatalogPage, type CatalogPort, type FolderListing, type NativePort, type PortDetailData, type PortJob, type PortSetup,
-  browseFiles, cancelPort, fetchCatalog, fetchPortSetup, openExternal, openSyncFolder, portCoverSrc, usePortFile,
+  type CatalogPage, type CatalogPort, type FolderListing, type NativePort, type PortAvailability, type PortDetailData, type PortJob, type PortSetup,
+  browseFiles, cancelPort, checkPortAvailability, fetchCatalog, fetchPortSetup, openExternal, openSyncFolder, portCoverSrc, usePortFile,
 } from './api';
 import { sound } from './audio';
 import { ConsoleIcon, platformAccent } from './ConsoleBadge';
@@ -28,6 +28,48 @@ export function portUrl(repository: string): string {
   return repository.startsWith('web/longshot') ? 'https://git.magicbean.dev/MagicBeanDev/Longshot' : `https://github.com/${repository}`;
 }
 
+const SYSTEMS: Record<string, [string, string]> = {
+  'Linux ARM': ['Linux con procesador ARM', 'Linux on ARM processors'], 'Windows ARM': ['Windows con procesador ARM', 'Windows on ARM processors'],
+};
+function systemList(systems: string[]): string {
+  const names = systems.map((name) => (SYSTEMS[name] ? L(...SYSTEMS[name]) : name));
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} ${L('y', 'and')} ${names[names.length - 1]}` : names[0] ?? '';
+}
+
+/** A few words for the card. */
+function availabilityLabel({ status }: PortAvailability): string {
+  switch (status) {
+    case 'web': return L('Se descarga desde su web', 'Download from its website');
+    case 'moved': return L('Se mudó', 'Moved');
+    case 'build': return L('Hay que armarlo', 'Has to be built');
+    case 'earlier': return L('Versión anterior', 'Earlier version');
+    case 'systems': return L('No es para Steam Deck', 'Not for Steam Deck');
+    case 'none': case 'paused': case 'retired': case 'gone': return L('Sin descargas', 'No downloads');
+    default: return L('No se puede instalar', 'Cannot be installed');
+  }
+}
+
+/** One or two short sentences: what happens with this port. */
+function availabilityText({ status, tag, use, systems }: PortAvailability): string {
+  switch (status) {
+    case 'web': return L('El proyecto lo ofrece en su propia web. Deck Library no lo instala.', 'The project offers it on its own website. Deck Library does not install it.');
+    case 'moved': return L('El proyecto continúa en otro lugar.', 'The project continues elsewhere.');
+    case 'build': return L('No hay un paquete listo. El proyecto explica cómo armarlo para Linux o Steam Deck con una copia propia del juego.', 'There is no ready package. The project explains how to build it for Linux or Steam Deck from your own copy of the game.');
+    case 'earlier': return L(`La última versión (${tag}) no trae un paquete para Steam Deck. La ${use} sí, y queda fija: no se actualiza sola.`, `The latest version (${tag}) has no package for Steam Deck. ${use} does, and it stays: it does not update on its own.`);
+    case 'installer': return L('Solo trae un instalador de Windows, que Deck Library no puede usar.', 'It only has a Windows installer, which Deck Library cannot use.');
+    case 'systems': return L(`Solo hay versión para ${systemList(systems ?? [])}.`, `It is only available for ${systemList(systems ?? [])}.`);
+    case 'files': return L('Los archivos que publica no se pueden instalar en Steam Deck.', 'The files it publishes cannot be installed on Steam Deck.');
+    case 'source': return L('Publica el código, sin un programa listo para usar.', 'It publishes its code, without a ready-to-use program.');
+    case 'windows-source': return L('No hay un paquete listo, y el proyecto solo se puede compilar para Windows.', 'There is no ready package, and the project can only be built for Windows.');
+    case 'unfinished': return L('Está en desarrollo y todavía no se puede jugar.', 'It is in development and cannot be played yet.');
+    case 'study': return L('Es un estudio del código original, no un juego para jugar.', 'It is a study of the original code, not a playable game.');
+    case 'paused': return L('El proyecto pausó sus descargas.', 'The project has paused its downloads.');
+    case 'retired': return L('El proyecto fue retirado por su autor.', 'Its author has taken the project down.');
+    case 'gone': return L('El repositorio ya no está disponible.', 'The repository is no longer available.');
+    default: return L('No publica descargas por ahora.', 'It has no downloads for now.');
+  }
+}
+
 export function PortCard({ port, job, onOpen }: { port: CatalogPort; job?: PortJob; onOpen: (port: CatalogPort) => void }) {
   const title = portTitle(port);
   const isNew = (port.date ?? 0) > Date.now() / 1000 - RECENT;
@@ -39,10 +81,11 @@ export function PortCard({ port, job, onOpen }: { port: CatalogPort; job?: PortJ
         <span className="port-platform-label"><ConsoleIcon platform={port.platform} size={14} /> {port.platform === 'Otros' ? L('Otros', 'Other') : port.platform}</span>
         <strong className="port-card-title">{title}</strong>
         {portVariant(port) && <span className="port-card-name">{portVariant(port)}</span>}
-        <span className={`port-card-state ${job?.status === 'running' ? 'busy' : waiting ? 'warn' : port.installed ? 'ok' : ''}`}>
+        <span className={`port-card-state ${job?.status === 'running' ? 'busy' : waiting ? 'warn' : port.installed ? 'ok' : port.availability ? 'off' : ''}`}>
           {job?.status === 'running' ? job.message
             : waiting ? L('Falta elegir el juego', 'Choose the game file')
             : port.installed ? L('Instalado', 'Installed')
+            : port.availability ? availabilityLabel(port.availability)
             : isNew ? L('Nuevo', 'New') : ''}
         </span>
       </span>
@@ -58,19 +101,20 @@ export function PortsSection({ search, onClearSearch, tab, onTab, platform, onPl
   const [page, setPage] = useState<CatalogPage | null>(null);
   const [items, setItems] = useState<CatalogPort[]>([]);
   const [loading, setLoading] = useState(true);
+  const [installable, setInstallable] = useState(false);
   const request = useRef(0);
 
   const load = useCallback(async (offset: number, limit = PAGE) => {
     const id = ++request.current;
     setLoading(true);
-    const res = await fetchCatalog({ platform, q: search, show: tab === 'installed' ? 'installed' : '', sort: tab === 'new' ? 'new' : 'name', offset, limit });
+    const res = await fetchCatalog({ platform, q: search, show: tab === 'installed' ? 'installed' : installable ? 'installable' : '', sort: tab === 'new' ? 'new' : 'name', offset, limit });
     if (id !== request.current) return;
     if (res) {
       setPage(res);
       setItems((prev) => (offset ? [...prev, ...res.items] : res.items));
     }
     setLoading(false);
-  }, [platform, search, tab]);
+  }, [platform, search, tab, installable]);
 
   useEffect(() => {
     const wait = window.setTimeout(() => void load(0), search ? 180 : 0);
@@ -95,6 +139,11 @@ export function PortsSection({ search, onClearSearch, tab, onTab, platform, onPl
             ))}
           </div>
           <ConsolePicker value={platform} options={consoles} allLabel={L('Todas las consolas', 'All consoles')} onChange={onPlatform} />
+          {tab !== 'installed' && (
+            <button type="button" className={`console-picker-btn ${installable ? 'active' : ''}`} aria-pressed={installable} onClick={() => { sound.togglePop(!installable); setInstallable(!installable); }}>
+              {installable ? <Check size={14} /> : <Download size={14} />} {L('Solo instalables', 'Installable only')}
+            </button>
+          )}
           {filtered && (
             <button type="button" className="console-picker-btn" onClick={() => { onPlatform('All'); onClearSearch(); }}>
               <X size={14} /> {L('Quitar filtros', 'Clear filters')}
@@ -168,14 +217,38 @@ export function FilePicker({ extensions, onPick, onClose, folder = false, hidden
   );
 }
 
+/** In place of Install: why not, and the most useful step there is. */
+function Unavailable({ value, onInstall, onOpenPort }: { value: PortAvailability; onInstall: (version?: string) => void; onOpenPort: (repository: string) => void }) {
+  const { status, url, use, alternative } = value;
+  const linkText = status === 'build' ? L('Ver instrucciones', 'See the instructions') : status === 'moved' ? L('Ver el proyecto nuevo', 'See the new project') : L('Abrir su web', 'Open its website');
+  return (
+    <>
+      <p className="port-unavailable"><TriangleAlert size={16} /> <span>{availabilityText(value)}{alternative && status !== 'moved' && ` ${L('Hay otro port de este juego que se puede instalar.', 'Another port of this game can be installed.')}`}</span></p>
+      <div className="action-row">
+        {status === 'earlier' && use && <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onInstall(use)}><Download size={18} /> {L('Instalar', 'Install')} {use}</button>}
+        {alternative && <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onOpenPort(alternative.repository)}><Download size={18} /> {L('Ver', 'See')} {alternative.name}</button>}
+        {url && <button type="button" className={`btn-tactile ${alternative ? '' : 'btn-accent-glow'}`} data-first={alternative ? undefined : ''} onClick={() => void openExternal(url)}><ExternalLink size={16} /> {linkText}</button>}
+      </div>
+    </>
+  );
+}
+
 /** One port: what it is, the single next step, and everything else below. */
-export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob, onOpenGame, onTool }: {
-  port: PortDetailData; job?: PortJob; version: number; onClose: () => void; onInstall: () => void; onPlay: (gameId: string) => void; onJob: (job: PortJob) => void; onOpenGame: (gameId: string) => void; onTool: (tool: OpenTool) => void;
+export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob, onOpenGame, onOpenPort, onTool }: {
+  port: PortDetailData; job?: PortJob; version: number; onClose: () => void; onInstall: (version?: string) => void; onPlay: (gameId: string) => void; onOpenPort: (repository: string) => void; onJob: (job: PortJob) => void; onOpenGame: (gameId: string) => void; onTool: (tool: OpenTool) => void;
 }) {
   const [setup, setSetup] = useState<PortSetup | null>(null);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const running = job?.status === 'running';
+  const [blocked, setBlocked] = useState<PortAvailability | null>(port.availability ?? null);
+  useEffect(() => {
+    setBlocked(port.availability ?? null);
+    if (!port.availability || port.installed) return;
+    let alive = true;
+    void checkPortAvailability(port.repository).then((value) => { if (alive && value) setBlocked(value.availability); });
+    return () => { alive = false; };
+  }, [port.repository, port.availability, port.installed]);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -212,11 +285,11 @@ export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob
             <h2>{portTitle(port)}</h2>
             {portVariant(port) && <span className="port-card-name">{portVariant(port)}</span>}
             <p>{port.note || port.description}</p>
-            <ol className="port-steps" aria-label={L('Pasos', 'Steps')}>
+            {!(blocked && state === 'not_installed' && blocked.status !== 'earlier') && <ol className="port-steps" aria-label={L('Pasos', 'Steps')}>
               {[L('Instalar', 'Install'), L('Elegir el juego original', 'Choose the original game'), L('Jugar', 'Play')].map((label, i) => (
                 <li key={label} className={step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''} aria-current={step === i + 1 ? 'step' : undefined}>{step > i + 1 ? <Check size={13} /> : <span>{i + 1}</span>} {label}</li>
               ))}
-            </ol>
+            </ol>}
           </div>
         </div>
 
@@ -232,7 +305,7 @@ export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob
         {!running && (state === 'not_installed' || state === 'missing') && (
           <div className="port-next">
             {state === 'missing' && <p>{L('La carpeta de este port ya no está en la Deck. Las partidas guardadas fuera de esa carpeta se conservan.', 'This port\'s folder is no longer on the Deck. Saves kept outside that folder are not affected.')}</p>}
-            <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={onInstall}><Download size={18} /> {state === 'missing' ? L('Volver a instalar', 'Install again') : L('Instalar', 'Install')}</button>
+            {blocked && state === 'not_installed' ? <Unavailable value={blocked} onInstall={onInstall} onOpenPort={onOpenPort} /> : <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onInstall()}><Download size={18} /> {state === 'missing' ? L('Volver a instalar', 'Install again') : L('Instalar', 'Install')}</button>}
           </div>
         )}
         {!running && state === 'needs_files' && setup && (
@@ -271,10 +344,10 @@ export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob
 
         <div className="action-row port-page-more">
           {(state === 'ready' || state === 'asks' || state === 'needs_files' || state === 'needs_prepare') && (
-            <button type="button" className="btn-tactile" disabled={running} onClick={onInstall}><Download size={15} /> {L('Actualizar o reinstalar', 'Update or reinstall')}</button>
+            <button type="button" className="btn-tactile" disabled={running} onClick={() => onInstall()}><Download size={15} /> {L('Actualizar o reinstalar', 'Update or reinstall')}</button>
           )}
           {gameId && <button type="button" className="btn-tactile" onClick={() => onOpenGame(gameId)}>{L('Ajustes del juego', 'Game settings')}</button>}
-          <button type="button" className="btn-tactile" onClick={() => void openExternal(portUrl(port.repository))}><ExternalLink size={15} /> {L('Página del proyecto', 'Project page')}</button>
+          {blocked?.status !== 'gone' && <button type="button" className="btn-tactile" onClick={() => void openExternal(portUrl(port.repository))}><ExternalLink size={15} /> {L('Página del proyecto', 'Project page')}</button>}
         </div>
         <ToolList scope="port" target={port.repository} version={version} onOpen={onTool} />
       </div>

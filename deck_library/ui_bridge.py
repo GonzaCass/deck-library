@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, bug_report, cover_thumbs, layout, ports, ui_jobs, ui_sound
+from . import __version__, bug_report, cover_thumbs, layout, port_availability, ports, ui_jobs, ui_sound
 from .installations import save_settings as save_app_settings, settings as load_app_settings
 from .models import Entry, Store, atomic_json
 from .ui_community import Community
@@ -382,13 +382,15 @@ def _port_date(item: dict) -> float:
     return float(item.get('added_at') or item.get('first_seen') or item.get('release_at') or 0)
 
 
-def _catalog_page(items: list[dict], installed: set[str], query: str = '', platform: str = '', show: str = '', sort: str = '', offset: int = 0, limit: int = 60) -> tuple[int, list[dict]]:
+def _catalog_page(items: list[dict], installed: set[str], query: str = '', platform: str = '', show: str = '', sort: str = '', offset: int = 0, limit: int = 60, blocked=None) -> tuple[int, list[dict]]:
     """Filter and order the catalog. Every word of the query has to appear, in any order."""
     from .port_patterns import CODENAME_REPOS
     if platform and platform != 'All':
         items = [x for x in items if (x.get('platform') or '').lower() == platform.lower()]
     if show == 'installed':
         items = [x for x in items if x['repository'].lower() in installed]
+    elif show == 'installable':
+        items = [x for x in items if x['repository'].lower() in installed or (blocked(x) or {'status': 'earlier'})['status'] == 'earlier']
     words = query.lower().split()
     if words:
         def text(x: dict) -> str:
@@ -691,6 +693,8 @@ class BridgeState:
         self.player = ui_sound.Player()
         self.job_cancel: dict[str, threading.Event] = {}
         self.port_queue = threading.Lock()
+        self.checked_ports: set[str] = set()  # already asked again in this session
+        self.published_ports: set[str] = set()  # and found to have a package now
         self.transfer_state: dict = {'active': False, 'done': 0, 'total': 0, 'last_received': ''}
         self.updates_cache: dict = {}
         self._load_cached_updates()
@@ -1021,7 +1025,9 @@ class BridgeState:
     def _native_ports(self, entry: Entry) -> list[dict]:
         from . import port_setup
         try:
-            return port_setup.native_ports(entry, self.catalog_cache, self.store)
+            installed = self._installed_port_repos()
+            offered = [x for x in self.catalog_cache if x['repository'].lower() in installed or not self.availability(x)]
+            return port_setup.native_ports(entry, offered, self.store)
         except (OSError, ValueError):
             return []
 
@@ -1334,7 +1340,7 @@ class BridgeState:
                 except ports.Cancelled:
                     ending = {'status': 'cancelled', 'message': 'Cancelado. No se cambió la versión instalada.'}
                 except Exception as exc:
-                    ending = {'status': 'error', 'message': str(exc)[:400] or type(exc).__name__}
+                    ending = {'status': 'error', 'message': str(exc)[:400] or type(exc).__name__, 'no_report': isinstance(exc, ports.NoPackage)}
                 with self.lock:
                     job.update(ending, finished_at=time.time(), percent=None)
                     ui_jobs.note(job, job['message'])
@@ -1379,6 +1385,8 @@ class BridgeState:
             job = {**self.jobs[key], 'log': list(self.jobs[key]['log'])}
         if job['status'] != 'error':
             raise ValueError('Solo se reportan las tareas que fallaron.')
+        if job.get('no_report'):
+            raise ValueError('El proyecto no publica un paquete para instalar; no es un error de Deck Library.')
         value = bug_report.for_job(job, ports.records(self.store))
         if not send:
             return {'content': json.dumps(value, ensure_ascii=False, indent=2)}
@@ -1482,6 +1490,28 @@ class BridgeState:
                     pass
         return first_id
 
+    def availability(self, item: dict) -> dict | None:
+        """Why this port cannot be installed as it is, with the port of the same game to use instead."""
+        value = port_availability.of(item, self.published_ports)
+        if not value:
+            return None
+        other = self.catalog_by_repo.get(str(value.get('alt') or '').lower())
+        return {**{k: v for k, v in value.items() if k not in ('seen_at', 'alt')},
+                **({'alternative': {'repository': other['repository'], 'name': other['name']}} if other else {})}
+
+    def check_availability(self, repository: str) -> dict:
+        """Look at the project again, in case it has published a package since the catalogue was reviewed."""
+        item = self.catalog_by_repo[repository.strip().lower()]
+        key = item['repository'].lower()
+        if self.availability(item) and key not in self.checked_ports and not self.demo:
+            try:
+                if port_availability.published(item, self.store):
+                    self.published_ports.add(key)
+                self.checked_ports.add(key)
+            except (OSError, ValueError):
+                pass  # without an answer, what is known stays
+        return {'availability': self.availability(item)}
+
     def port_detail(self, repository: str) -> dict:
         repo_key = repository.strip().lower()
         item = self.catalog_by_repo.get(repo_key)
@@ -1510,6 +1540,7 @@ class BridgeState:
             'game_id': game_id,
             'cover_path': _cached_port_icon(self.store, item),
             'requirements': reqs,
+            'availability': self.availability(item),
         }
 
     def update_notes(self, repository: str, tag: str = '') -> dict:
@@ -1888,6 +1919,12 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 except KeyError:
                     self._send(404, {'error': 'Not found'})
                 return
+            if parsed.path == '/api/port/availability':
+                try:
+                    self._send(200, state.check_availability(qs.get('repo', [''])[0] or ''))
+                except KeyError:
+                    self._send(404, {'error': 'Not found'})
+                return
             if parsed.path == '/api/updates/notes':
                 repo = (qs.get('repo', [''])[0] or '').strip()
                 tag = (qs.get('tag', [''])[0] or '').strip()
@@ -1900,12 +1937,13 @@ def serve(store: Store | None = None, port: int = 0, demo: bool = False, static_
                 offset, limit = (int(arg(n)) if arg(n).isdigit() else d for n, d in (('offset', 0), ('limit', 60)))
                 from .port_setup import runs_here
                 available = [x for x in state.catalog_cache if runs_here(x) or x['repository'].lower() in installed_repos]
-                total, page = _catalog_page(available, installed_repos, arg('q'), arg('platform'), arg('show'), arg('sort'), offset, limit)
+                total, page = _catalog_page(available, installed_repos, arg('q'), arg('platform'), arg('show'), arg('sort'), offset, limit, state.availability)
                 own = state.port_covers() if any(x['repository'].lower() in installed_repos for x in page) else {}
                 enriched = [
                     {
                         **x,
                         'installed': x['repository'].lower() in installed_repos,
+                        'availability': state.availability(x),
                         'cover_path': own.get(x['repository'].lower()) or _cached_port_icon(store, x),
                     }
                     for x in page

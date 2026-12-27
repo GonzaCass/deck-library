@@ -39,6 +39,18 @@ export interface CatalogPort {
   source?: string;
   installed?: boolean;
   date?: number;
+  availability?: PortAvailability | null;
+}
+
+/** Why the latest release of a port cannot be installed, and what can be done instead. */
+export interface PortAvailability {
+  status: 'web' | 'moved' | 'build' | 'earlier' | 'installer' | 'systems' | 'files' | 'source' | 'windows-source' | 'unfinished' | 'study' | 'paused' | 'retired' | 'none' | 'gone';
+  /** The latest version, and the earlier one that can be installed. */
+  tag?: string;
+  use?: string;
+  url?: string;
+  systems?: string[];
+  alternative?: { repository: string; name: string };
 }
 
 export interface UpdateItem {
@@ -85,6 +97,8 @@ export interface PortJob {
   reason?: string;
   /** The number of the report already sent for this failure. */
   reported?: string;
+  /** The project has nothing to install: not a failure of the app. */
+  no_report?: boolean;
   /** Seconds since the start, and the line. */
   log?: Array<[number, string]>;
 }
@@ -436,7 +450,7 @@ export async function fetchState(): Promise<AppState | null> {
   return request<AppState>('/api/state');
 }
 
-export type CatalogQuery = { platform?: string; q?: string; show?: 'installed' | ''; sort?: 'new' | 'name' | ''; offset?: number; limit?: number };
+export type CatalogQuery = { platform?: string; q?: string; show?: 'installed' | 'installable' | ''; sort?: 'new' | 'name' | ''; offset?: number; limit?: number };
 export type CatalogPage = { total: number; platforms: string[]; platform_counts: Record<string, number>; installed_count: number; items: CatalogPort[] };
 
 export async function fetchCatalog(query: CatalogQuery): Promise<CatalogPage | null> {
@@ -445,6 +459,11 @@ export async function fetchCatalog(query: CatalogQuery): Promise<CatalogPage | n
     if (value && value !== 'All') qs.set(key, String(value).trim());
   });
   return request(`/api/catalog?${qs.toString()}`);
+}
+
+/** Ask the project again: it may have published a package since. */
+export async function checkPortAvailability(repo: string) {
+  return request<{ availability: PortAvailability | null }>(`/api/port/availability?repo=${encodeURIComponent(repo)}`);
 }
 
 export async function fetchPortSetup(repo: string) {
