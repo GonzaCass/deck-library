@@ -2648,7 +2648,7 @@ class DeckUITests(unittest.TestCase):
             self.settle();self.assertTrue(picker.get_popover().get_mapped())
             picker.choose('PS3');self.settle()
             self.assertFalse(picker.get_popover().get_mapped());self.assertEqual(picker.get_active_id(),'PS3');self.assertEqual(len(self.w.catalog_rows.get_children()),3)
-            picker.set_active_id('Switch');self.settle();self.assertEqual(len(self.w.catalog_rows.get_children()),2)
+            picker.set_active_id('Switch');self.settle();self.assertEqual(len(self.w.catalog_rows.get_children()),2+sum(i.get('category')=='Switch' for i in ports.BUILTIN))
 
     def test_a_ps3_iso_is_extracted_from_the_tools_page_and_offered_to_the_port(self):
         from gi.repository import Gtk,GLib
