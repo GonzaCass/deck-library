@@ -2289,3 +2289,5 @@ textarea.tool-input { resize: vertical; }
 [data-ghost], [data-ghost] .modal-card { animation: none; pointer-events: none; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dialogIn { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
+
+.tool-raw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }

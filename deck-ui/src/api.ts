@@ -690,7 +690,7 @@ export type FormValue = string | number | boolean | string[];
 export interface ToolAction { id: string; label: string; tone?: string; job?: boolean; confirm?: string; disabled?: boolean }
 export interface ToolCard { id: string; scope: string; group: string; label: string; text: string; tone: string }
 export interface ToolField {
-  type: string; key?: string; label?: string; value?: FormValue; hint?: string; text?: string; tone?: string; content?: string; url?: string;
+  type: string; key?: string; label?: string; value?: FormValue; hint?: string; text?: string; tone?: string; content?: string; copy?: boolean; url?: string;
   options?: Array<{ id: string; label: string; note?: string }>; refresh?: boolean; extensions?: string[]; min?: number; max?: number; step?: number | 'any';
   rows?: Array<{ title: string; note: string; detail: string; ok: boolean | null; actions: ToolAction[] }>;
   images?: Array<{ id: string; thumb: string; label: string }>;

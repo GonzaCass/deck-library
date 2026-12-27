@@ -26,7 +26,7 @@ function Field({ field, value, set, pick, act, busy }: {
   switch (field.type) {
     case 'heading': return <h3 className="tool-heading">{field.text}</h3>;
     case 'info': return <p className={`tool-info ${field.tone ?? ''}`}>{field.text}</p>;
-    case 'raw': return <div>{field.label && <strong className="tool-label">{field.label}</strong>}<pre className="tool-raw" tabIndex={0}>{field.content}</pre></div>;
+    case 'raw': return <div>{field.copy ? <div className="tool-raw-head"><strong className="tool-label">{field.label}</strong><CopyButton text={field.content ?? ''} /></div> : field.label && <strong className="tool-label">{field.label}</strong>}<pre className="tool-raw" tabIndex={0}>{field.content}</pre></div>;
     case 'link': return (
       <div className="tool-link">
         <button type="button" className="btn-tactile" onClick={() => void openExternal(field.url ?? '')}><ExternalLink size={15} /> {field.label}</button>
@@ -132,6 +132,19 @@ function Field({ field, value, set, pick, act, busy }: {
   }
 }
 
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); } catch {
+      // The window of the Deck may not offer the clipboard to pages.
+      const area = document.createElement('textarea');
+      area.value = text; document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
+    }
+    setCopied(true); window.setTimeout(() => setCopied(false), 1800);
+  };
+  return <button type="button" className="btn-tactile" onClick={() => void copy()}>{copied ? L('Copiado', 'Copied') : L('Copiar', 'Copy')}</button>;
+}
+
 function ActionButton({ action, act, busy, first }: { action: ToolAction; act: (action: ToolAction) => void; busy: boolean; first?: boolean }) {
   const tone = action.tone === 'play' ? 'btn-play-glow' : action.tone === 'danger' ? 'btn-danger' : '';
   return <button type="button" className={`btn-tactile ${tone}`} data-first={first ? '' : undefined} disabled={busy || action.disabled} onClick={() => act(action)}>{action.label}</button>;
@@ -231,7 +244,7 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
         <FilePicker extensions={picking.field.extensions ?? []} folder={picking.field.type !== 'file'} hidden title={picking.field.label} onClose={() => setPicking(null)}
           onPick={(path) => {
             const current = values[picking.field.key as string];
-            set(picking.field, picking.append ? [...new Set([...(Array.isArray(current) ? current : []), path])] : path);
+            set(picking.field, picking.append ? [...new Set([...(Array.isArray(current) ? current : []), path])] : path, picking.field.refresh);
             setPicking(null);
           }} />
       )}

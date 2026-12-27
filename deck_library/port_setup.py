@@ -175,6 +175,7 @@ def status(item,store=None,entries=None,home=None):
     try:folder=ports.folder_for(record,home)
     except ValueError:folder=None
     if folder is None or not folder.is_dir() or record.get('executable') and not executable_in(folder,record):return {**result,'state':'missing'}
+    if record.get('built'):return {**result,'state':'ready','folder':str(folder)}
     result['folder']=str(folder);item={**item,'original_platform':record.get('original_platform') or ''}
     if record.get('setup'):
         rows=needs(record,entries,home);result['needs']=rows;missing=next((r for r in rows if r['ok'] is not True),None)

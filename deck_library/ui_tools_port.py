@@ -6,7 +6,7 @@ import json
 import pathlib
 
 from . import ports
-from .ui_tools import accounts, action, done, field, heading, in_steam, info, pick_file, pick_folder, raw, row, rows, tool
+from .ui_tools import accounts, action, done, field, heading, in_steam, info, link, pick_file, pick_folder, raw, row, rows, tool
 
 ABOUT, INSTALL, REMOVE = 'Información', 'Instalación', 'Quitar'
 
@@ -37,6 +37,66 @@ class Fit:
 
     def run(c, name, progress, cancel):
         return done('', open_port=name.split(':', 1)[1], close=True)
+
+
+def _own_way(c):
+    """Ports with nothing to install here that the person can still get running."""
+    if c.record:
+        return False
+    return (c.state.availability(c.item) or {}).get('status') in ('build', 'web', 'source', 'files', 'installer', 'windows-source')
+
+
+@tool('own', 'port', INSTALL, 'Instalar por mi cuenta', 'Los pasos, y agregar el juego a la biblioteca al terminar.', when=_own_way)
+class Own:
+    def form(c):
+        from . import port_guides, port_setup
+        found = c.state.availability(c.item) or {}
+        project, guide = port_guides.folder(c.item), port_guides.guide(c.repository)
+        fields, ready = [], project.is_dir()
+        if found.get('status') == 'build':
+            fields.append(info('El juego se arma una sola vez, en el modo Escritorio y con una copia propia. Puede tardar horas. Deck Library no probó este armado en la Deck.'))
+            fields.append(heading('1. Descargar el proyecto'))
+            fields.append(rows([row('Descargado' if ready else 'Sin descargar', detail=str(project), actions=[action('terminal', 'Abrir terminal acá')] if ready else [action('download', 'Descargar', 'play', job=True)], ok=True if ready else None)]))
+            fields.append(heading('2. Armar el juego'))
+            if guide:
+                own = port_setup.own_copies(c.item, c.entries, lambda p: p.suffix.lower().lstrip('.') in guide['types']) if guide['types'] else []
+                game = c.value('copy') or next((r['path'] for r in own if r['match']), '')
+                fields.append(info('SteamOS no trae compilador: estos comandos usan un Ubuntu aparte, sin modificar el sistema. Copiarlos y pegarlos juntos en la terminal.'))
+                if guide['types']:
+                    fields.append({**pick_file('copy', 'Copia propia del juego', guide['types'], game, 'Al elegirla aparecen los comandos.'), 'refresh': True})
+                if game or not guide['types']:
+                    fields.append({**raw(port_guides.commands(c.repository, project, game), 'Comandos'), 'copy': True})
+                if guide.get('note'):
+                    fields.append(info(guide['note'], 'warn'))
+            else:
+                fields.append(info('Este proyecto necesita varios pasos propios. Están en sus instrucciones.'))
+            fields.append(link('Ver instrucciones del proyecto', found['url']))
+        elif found.get('url'):
+            fields += [heading('1. Descargar el juego'), link('Abrir su web', found['url'])]
+        fields.append(heading('Agregar el juego' if found.get('status') != 'build' else '3. Agregar el juego'))
+        built = port_guides.built(c.repository, project)
+        if found.get('status') == 'build' or built:
+            fields.append(rows([row(p.name, detail=str(p), actions=[action('use:' + str(p), 'Agregar', 'play')], ok=True) for p in built], 'Cuando esté armado, el ejecutable aparece acá.'))
+        fields.append(pick_file('executable', 'Elegir el ejecutable a mano', ['*'], c.value('executable'), 'Un programa de Linux, un AppImage, un .sh o un .exe. No se mueve ni se borra.'))
+        return {'fields': fields, 'actions': [action('add', 'Agregar el elegido'), action('refresh', 'Buscar de nuevo')]}
+
+    def run(c, name, progress, cancel):
+        from . import port_guides
+        project = port_guides.folder(c.item)
+        if name == 'download':
+            port_guides.download(c.item, progress, cancel)
+            return done('Proyecto descargado.')
+        if name == 'terminal':
+            port_guides.terminal(project)
+            return done('Terminal abierta.')
+        if name == 'refresh':
+            return done('' if port_guides.built(c.repository, project) else 'Todavía no se encontró un ejecutable.')
+        if name != 'add' and not name.startswith('use:'):
+            raise ValueError('Acción no válida.')
+        path = name.split(':', 1)[1] if name.startswith('use:') else str(c.path('executable', 'Elegir el ejecutable del juego.'))
+        with c.state.lock:
+            port_guides.add(c.item, c.store, path, project)
+        return done('Juego agregado a la biblioteca.', close=True)
 
 
 @tool('folder', 'port', INSTALL, 'Usar una instalación que ya tengo', 'Vincular una carpeta sin descargar el port de nuevo.')

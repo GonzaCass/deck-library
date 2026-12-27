@@ -54,7 +54,7 @@ function availabilityText({ status, tag, use, systems }: PortAvailability): stri
   switch (status) {
     case 'web': return L('El proyecto lo ofrece en su propia web. Deck Library no lo instala.', 'The project offers it on its own website. Deck Library does not install it.');
     case 'moved': return L('El proyecto continúa en otro lugar.', 'The project continues elsewhere.');
-    case 'build': return L('No hay un paquete listo. El proyecto explica cómo armarlo para Linux o Steam Deck con una copia propia del juego.', 'There is no ready package. The project explains how to build it for Linux or Steam Deck from your own copy of the game.');
+    case 'build': return L('No hay un paquete listo. Se puede armar en la Deck con una copia propia, siguiendo los pasos.', 'There is no ready package. It can be built on the Deck from your own copy, following the steps.');
     case 'earlier': return L(`La última versión (${tag}) no trae un paquete para Steam Deck. La ${use} sí, y queda fija: no se actualiza sola.`, `The latest version (${tag}) has no package for Steam Deck. ${use} does, and it stays: it does not update on its own.`);
     case 'installer': return L('Solo trae un instalador de Windows, que Deck Library no puede usar.', 'It only has a Windows installer, which Deck Library cannot use.');
     case 'systems': return L(`Solo hay versión para ${systemList(systems ?? [])}.`, `It is only available for ${systemList(systems ?? [])}.`);
@@ -218,16 +218,18 @@ export function FilePicker({ extensions, onPick, onClose, folder = false, hidden
 }
 
 /** In place of Install: why not, and the most useful step there is. */
-function Unavailable({ value, onInstall, onOpenPort }: { value: PortAvailability; onInstall: (version?: string) => void; onOpenPort: (repository: string) => void }) {
+function Unavailable({ value, onInstall, onOpenPort, onGuide }: { value: PortAvailability; onGuide: () => void; onInstall: (version?: string) => void; onOpenPort: (repository: string) => void }) {
   const { status, url, use, alternative } = value;
-  const linkText = status === 'build' ? L('Ver instrucciones', 'See the instructions') : status === 'moved' ? L('Ver el proyecto nuevo', 'See the new project') : L('Abrir su web', 'Open its website');
+  const own = status === 'build' || status === 'web';
+  const linkText = status === 'moved' ? L('Ver el proyecto nuevo', 'See the new project') : L('Abrir su web', 'Open its website');
   return (
     <>
       <p className="port-unavailable"><TriangleAlert size={16} /> <span>{availabilityText(value)}{alternative && status !== 'moved' && ` ${L('Hay otro port de este juego que se puede instalar.', 'Another port of this game can be installed.')}`}</span></p>
       <div className="action-row">
         {status === 'earlier' && use && <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onInstall(use)}><Download size={18} /> {L('Instalar', 'Install')} {use}</button>}
         {alternative && <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onOpenPort(alternative.repository)}><Download size={18} /> {L('Ver', 'See')} {alternative.name}</button>}
-        {url && <button type="button" className={`btn-tactile ${alternative ? '' : 'btn-accent-glow'}`} data-first={alternative ? undefined : ''} onClick={() => void openExternal(url)}><ExternalLink size={16} /> {linkText}</button>}
+        {own && <button type="button" className={`btn-tactile ${alternative ? '' : 'btn-play-glow btn-big'}`} data-first={alternative ? undefined : ''} onClick={onGuide}><Folder size={16} /> {L('Instalar por mi cuenta', 'Install it myself')}</button>}
+        {url && !own && <button type="button" className={`btn-tactile ${alternative ? '' : 'btn-accent-glow'}`} data-first={alternative ? undefined : ''} onClick={() => void openExternal(url)}><ExternalLink size={16} /> {linkText}</button>}
       </div>
     </>
   );
@@ -305,7 +307,7 @@ export function PortPage({ port, job, version, onClose, onInstall, onPlay, onJob
         {!running && (state === 'not_installed' || state === 'missing') && (
           <div className="port-next">
             {state === 'missing' && <p>{L('La carpeta de este port ya no está en la Deck. Las partidas guardadas fuera de esa carpeta se conservan.', 'This port\'s folder is no longer on the Deck. Saves kept outside that folder are not affected.')}</p>}
-            {blocked && state === 'not_installed' ? <Unavailable value={blocked} onInstall={onInstall} onOpenPort={onOpenPort} /> : <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onInstall()}><Download size={18} /> {state === 'missing' ? L('Volver a instalar', 'Install again') : L('Instalar', 'Install')}</button>}
+            {blocked && state === 'not_installed' ? <Unavailable value={blocked} onInstall={onInstall} onOpenPort={onOpenPort} onGuide={() => onTool({ id: 'own', target: port.repository })} /> : <button type="button" className="btn-tactile btn-play-glow btn-big" data-first onClick={() => onInstall()}><Download size={18} /> {state === 'missing' ? L('Volver a instalar', 'Install again') : L('Instalar', 'Install')}</button>}
           </div>
         )}
         {!running && state === 'needs_files' && setup && (
