@@ -1,8 +1,8 @@
-"""A PS5 that is not there, for screenshots: public homebrew with its icon from the catalogue, sample versions and no games.
+"""A PS5 that is not there, for screenshots: public homebrew with its icon from the catalogue, sample versions no games, and invented users with their saves.
 
 `preview_ui.py --ps5` puts it behind the address 192.168.1.30. On its own it prints the port of its FTP server, for the screenshots of other programs.
 """
-import http.server,json,pathlib,sys,threading
+import http.server,json,pathlib,sqlite3,sys,tempfile,threading
 
 ROOT=pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0]=[str(ROOT),str(ROOT/'tests')]
@@ -12,11 +12,34 @@ APPS={'PPSA99016':('ProsperoEden','heydemoura/ProsperoEden','v0.1'),'PPSA98510':
 PAGES={8084:'Payload Manager',8181:'File Manager'}
 PAYLOADS={'zftpd':'v1.8.0','ps5-web-file-manager':'v1.10','shsrv':'','kstuff-lite':'v1.0'}  # '' has the published version
 
+# Invented games and users.
+GAMES={'PPSA00101':'Aurora Circuit','PPSA00102':'Clockwork Harbor','PPSA00103':'Lunar Courier','PPSA00104':'Glass Canyon','PPSA00105':'Midnight Relay','CUSA00106':'Comet Arcade'}
+USERS={'1a2b3c01':('Alex',{'PPSA00101':3,'PPSA00102':5,'PPSA00103':1,'PPSA00104':8,'CUSA00106':2}),'1a2b3c02':('Sam',{'PPSA00101':2,'PPSA00105':4}),'1a2b3c03':('Robin',{'PPSA00103':6})}
+
+def database(create,insert,rows):
+    with tempfile.TemporaryDirectory() as folder:
+        path=pathlib.Path(folder,'d.db');base=sqlite3.connect(path);base.executescript(create);base.executemany(insert,rows);base.commit();base.close()
+        return path.read_bytes()
+
+def saves():
+    result={'/system_data/priv/mms/app.db':database('CREATE TABLE tbl_contentinfo(titleId,titleName)','INSERT INTO tbl_contentinfo VALUES(?,?)',list(GAMES.items()))}
+    for user,(name,games) in USERS.items():
+        result[f'/user/home/{user}/username.dat']=name.encode()+bytes(4)
+        for folder,start in (('savedata_prospero','PPSA'),('savedata','CUSA')):
+            rows=[]
+            for title,amount in games.items():
+                if not title.startswith(start):continue
+                for number in range(amount):
+                    result[f'/user/home/{user}/{folder}/{title}/sdimg_SAVE{number}']=bytes([number+1])*(3+number)*400_000
+                    rows.append((title,f'SAVE{number}',f'Partida {number+1}',f'2026-12-{10+number+len(title)%3:02}T21:{number%6}5:00.00Z'))
+            result[f'/system_data/{folder}/{user}/db/user/savedata.db']=database('CREATE TABLE savedata(title_id,dir_name,main_title,sub_title,detail,user_param,blocks,free_blocks,size_kib,system_blocks,mtime)',"INSERT INTO savedata VALUES(?,?,?,'','',0,96,1,3072,0,?)",rows)
+    return result
+
 def files():
     from deck_library import ps5_catalog,updates
     read=lambda url:updates.fetch(url,8*1024**2)
     listed={app['titleid']:app for app in json.loads(read(ps5_catalog.APPS+'index.json'))['apps']}
-    result={}
+    result=saves()
     for ident,(name,repo,version) in APPS.items():
         entry,base=listed.get(ident,{}),'/data/homebrew/'+ident
         version=version or entry.get('version','1.0')

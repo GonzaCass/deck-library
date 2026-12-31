@@ -37,7 +37,7 @@ function Sites({ version }: { version: number }) {
 export function Ps5Section({ jobs, onJob, onSeen, onResult }: { jobs: Record<string, PortJob>; onJob: (job: PortJob) => void; onSeen: (job: PortJob) => void; onResult: (result: ToolResult) => void }) {
   const [page, setPage] = useState('ps5-games');
   const [version, setVersion] = useState(0);
-  const pages = [['ps5-games', L('Juegos', 'Games')], ['ps5-files', L('BIOS, claves y firmware', 'BIOS, keys and firmware')], ['ps5-catalog', L('Instalar', 'Install')], ['ps5-updates', L('Actualizaciones', 'Updates')], ['ps5-sites', L('Sitios', 'Pages')]];
+  const pages = [['ps5-games', L('Juegos', 'Games')], ['ps5-files', L('BIOS, claves y firmware', 'BIOS, keys and firmware')], ['ps5-saves', L('Partidas', 'Saves')], ['ps5-catalog', L('Instalar', 'Install')], ['ps5-updates', L('Actualizaciones', 'Updates')], ['ps5-sites', L('Sitios', 'Pages')]];
   const scanning = jobs['tool:ps5-sites:']?.status === 'running';
   // The page itself shows how its tasks go, so they need no window or reminder of their own.
   const ended = jobs[`tool:${page}:`];

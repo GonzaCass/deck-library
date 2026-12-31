@@ -35,9 +35,21 @@ Ports that need one game are listed too, with the edition each one asks for. The
 - A Switch game travels with its newest update and its DLC. A disc with tracks travels with all of them.
 - Some FTP servers do not say how much space is free. If the PS5 fills up, the transfer stops and says so.
 - Files go to the internal storage. If ProsperoEden uses a folder on another drive, copy them by hand.
-- Whether a game runs depends on the emulator. Saves are not copied.
+- Whether a game runs depends on the emulator. Saves are copied from the PS5 to the Deck, not the other way.
 
 ![Games to send to the PS5](../assets/screenshots/en/ps5-games.png)
+
+### Copies of the saves
+
+![Saves of each user of the PS5](../assets/screenshots/en/ps5-saves.png)
+
+**Saves** keeps copies of the saves of the PS5 on the Deck, apart for each user of the console. It covers the PS5 and PS4 games of each one, and homebrew apps, which use the same saves for every user.
+
+- Choose the user, select the games and choose **Copy the selected ones**, or copy all of them. Close the games on the PS5 first.
+- Each copy is a new one and never replaces another. A file that did not change takes no extra space.
+- Copies are in `~/.local/share/deck-library/ps5-saves`, with a `version.json` that names the user, the game and the date of each save.
+- The PS5 encrypts the saves of its games. The copy only works for the same console and the same user, and Deck Library cannot put it back yet.
+- A backup that the console makes by itself of the same save is not copied.
 
 ### Install homebrew and .elf files
 
@@ -81,9 +93,21 @@ La tabla de arriba indica qué emulador usa cada consola. También aparecen los 
 - Un juego de Switch viaja con su última actualización y sus DLC. Un disco con pistas viaja con todas.
 - Algunos servidores FTP no informan el espacio libre. Si la PS5 se llena, el envío se detiene y lo avisa.
 - Los archivos van al almacenamiento interno. Si ProsperoEden usa una carpeta de otro disco, hay que copiarlos a mano.
-- Que un juego funcione depende del emulador. Las partidas no se copian.
+- Que un juego funcione depende del emulador. Las partidas se copian de la PS5 a la Deck, no al revés.
 
 ![Juegos para pasar a la PS5](../assets/screenshots/es/ps5-games.png)
+
+### Copias de las partidas
+
+![Partidas de cada usuario de la PS5](../assets/screenshots/es/ps5-saves.png)
+
+**Partidas** guarda en la Deck copias de las partidas de la PS5, separadas por usuario de la consola. Incluye los juegos de PS5 y PS4 de cada uno, y los homebrews, que usan las mismas partidas para todos los usuarios.
+
+- Elegir el usuario, marcar los juegos y elegir **Copiar las marcadas**, o copiarlas todas. Cerrar antes los juegos en la PS5.
+- Cada copia es nueva y nunca reemplaza a otra. Un archivo que no cambió no ocupa espacio de más.
+- Las copias están en `~/.local/share/deck-library/ps5-saves`, con un `version.json` que indica el usuario, el juego y la fecha de cada partida.
+- La PS5 cifra las partidas de sus juegos. La copia sirve solo para la misma consola y el mismo usuario, y Deck Library todavía no puede devolverla.
+- El respaldo que la consola hace por su cuenta de la misma partida no se copia.
 
 ### Instalar homebrews y archivos .elf
 

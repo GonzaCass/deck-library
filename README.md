@@ -24,7 +24,7 @@
 - **My games:** EmuDeck games, installed ports and Prism Launcher instances, with covers and filters by console.
 - **Get ports:** browse, install and update supported projects. Each port says which files it needs, where they go and what is missing.
 - **PC:** receive games and saves over the home network with [Deckstop for Windows](docs/DECKSTOP.md).
-- **PS5:** send your games, BIOS files, Switch keys and firmware [straight to a PS5](docs/PS5.md) with homebrew emulators or ports, and install or update its homebrew.
+- **PS5:** send your games, BIOS files, Switch keys and firmware [straight to a PS5](docs/PS5.md) with homebrew emulators or ports, install or update its homebrew, and keep copies of its saves for each user.
 - **Requests:** ask for a game or a port and report problems from the app.
 - **Game page:** profiles, covers, Steam shortcut, controller, files and repairs for each game. [Windows compatibility](docs/COMPATIBILITY.md).
 - **Tools:** extract ISO and NUP files, convert XCI or NSP, find duplicates and manage folders and Steam shortcuts.
@@ -41,6 +41,8 @@
 ![Game page](assets/screenshots/en/game.png)
 
 ![Send games to a PS5](assets/screenshots/en/ps5-games.png)
+
+![Copies of the saves of each user of a PS5](assets/screenshots/en/ps5-saves.png)
 
 ![Install homebrew on a PS5](assets/screenshots/en/ps5-install.png)
 

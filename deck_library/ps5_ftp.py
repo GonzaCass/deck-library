@@ -10,24 +10,24 @@ HOMEBREW = '/data/homebrew'
 PORT = 2121
 BLOCK = 1024 * 1024
 # "drwxrwxrwx 2 1 0 65536 Dec 29 03:33 name". The server does not support MLSD.
-LINE = re.compile(r'([a-z-])\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+[A-Z][a-z]{2}\s+\d+\s+\S+ (.+)', re.I)
+LINE = re.compile(r'([a-z-])\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+([A-Z][a-z]{2}\s+\d+\s+\S+) (.+)', re.I)
 
 
 class Entry:
-    def __init__(self, name, folder, size):
-        self.name, self.folder, self.size = name, folder, size
+    def __init__(self, name, folder, size, modified=''):
+        self.name, self.folder, self.size, self.modified = name, folder, size, modified
 
 
 def parse_line(line):
     match = LINE.fullmatch(line)
     if not match:
         return None
-    kind, size, name = match.groups()
+    kind, size, modified, name = match.groups()
     if kind == 'l':
         name = name.split(' -> ')[0]
     if name in ('.', '..') or re.search(r'[/\\\0]', name):
         return None
-    return Entry(name, None if kind not in 'd-' else kind == 'd', int(size))
+    return Entry(name, None if kind not in 'd-' else kind == 'd', int(size), modified)
 
 
 def address(value):
@@ -97,6 +97,10 @@ class Console:
                 raise ValueError('El archivo de la PS5 es más grande de lo esperado.')
         self.ftp.retrbinary('RETR ' + checked(path), receive, BLOCK)
         return data.getvalue()
+
+    def each(self, path, receive):
+        """Read a file of any size, block by block. `receive` may raise to stop."""
+        self.ftp.retrbinary('RETR ' + checked(path), receive, BLOCK)
 
     def write(self, path, source, sent):
         """`sent` receives the size of each block and may raise to stop."""

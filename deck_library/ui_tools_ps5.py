@@ -4,10 +4,10 @@ from __future__ import annotations
 import ftplib
 import urllib.error
 
-from . import ports, ps5_catalog, ps5_ftp, ps5_send, ps5_sites, ps5_updates
+from . import ports, ps5_catalog, ps5_ftp, ps5_saves, ps5_send, ps5_sites, ps5_updates
 from .ps5_rules import CONSOLES
 from .i18n import translate
-from .ui_tools import action, choice, done, field, heading, info, link, pick_file, row, rows, tool
+from .ui_tools import action, choice, done, field, heading, info, link, open_program, pick_file, row, rows, tool
 
 GROUP = 'PS5'
 KEYS_NOTICE = 'Si ProsperoEden está abierto en la PS5, cerrarlo y volver a abrirlo.'
@@ -42,7 +42,7 @@ def start(c):
 
 def connect(c, name):
     if name == 'other':
-        c.state.ps5_found = c.state.ps5_updates = c.state.ps5_catalog = None
+        c.state.ps5_found = c.state.ps5_updates = c.state.ps5_catalog = c.state.ps5_saves = None
         return done('')
     text = (found(c) or {}).get('address') or c.value('address') or ps5_ftp.find()
     if not text:
@@ -375,6 +375,105 @@ class Ps5Catalog:
 
     def reason(error):
         return 'No se pudo consultar internet. Probar otra vez.' if isinstance(error, urllib.error.URLError) else ps5_updates._reason(error)
+
+
+@tool('ps5-saves', 'ps5', GROUP, 'Copiar las partidas de la PS5', 'Las copias se guardan en esta Deck, separadas por usuario. En la PS5 no se cambia nada.')
+class Ps5Saves:
+    SEALED = 'La PS5 guarda cifradas las partidas de sus juegos: la copia sirve solo para la misma consola y el mismo usuario. Deck Library todavía no las devuelve a la PS5.'
+
+    def root(c):
+        return c.store.root / 'ps5-saves'
+
+    def pictures(c, ident, user):
+        return ps5_catalog.saved_icon(c.store.root / 'ps5-save-icons' if user else icons(c), ident)
+
+    def shown(c, listed):
+        """The user on the screen: (id, name, games). An empty id is the homebrew apps, the same for every user."""
+        chosen = c.value('user') or getattr(c.state, 'ps5_user', '')
+        user = next((user for user in listed['users'] if (user[0] or 'homebrew') == chosen), listed['users'][0])
+        c.state.ps5_user = user[0] or 'homebrew'
+        return user
+
+    def form(c):
+        fields, actions = start(c)
+        result, listed = found(c), getattr(c.state, 'ps5_saves', None)
+        if not result:
+            return {'fields': fields, 'actions': actions}
+        if not listed or listed['target'] != result['target']:
+            return {'fields': fields, 'actions': [action('look', 'Buscar partidas', 'play', job=True)]}
+        again = action('look', 'Buscar otra vez las partidas', job=True)
+        if not listed['users']:
+            return {'fields': fields + [info('No se encontraron partidas en la PS5.')], 'actions': [again]}
+        user, _, games = Ps5Saves.shown(c, listed)
+        fields.append({**choice('user', 'Usuario', [(ident or 'homebrew', f'{name or "Homebrews"} ({len(own)})') for ident, name, own in listed['users']], user or 'homebrew', refresh=True), 'type': 'pills'})
+        fields.append(info(Ps5Saves.SEALED if user else 'Los homebrews usan las mismas partidas para todos los usuarios de la PS5.'))
+        root = Ps5Saves.root(c)
+        states = {game.key: ps5_saves.state(root, game) for game in games}
+        waiting = [game for game in games if states[game.key] != 'current']
+        if waiting:
+            fields.append(field('checks', f'saves-{user or "homebrew"}', 'Partidas para copiar', c.value(f'saves-{user or "homebrew"}', []), options=[
+                {'id': game.key, 'label': game.name, 'icon': Ps5Saves.pictures(c, game.ident, user),
+                 'note': ' · '.join(filter(None, (game.platform if user else '', amount(game.size), game.date[:10], translate('Cambió desde la última copia') if states[game.key] == 'changed' else '')))} for game in waiting]))
+        kept = [(game, copies) for game in games for copies in [ps5_saves.copies(root, game)] if copies]
+        if kept:
+            fields += [heading('Copias guardadas'), rows([row(game.name, f'Copias: {len(copies)} · Última: {copies[0][1]["created"][:10]}', 'Copia al día' if states[game.key] == 'current' else 'Cambió desde la última copia',
+                                                              [action('open:' + game.key, 'Abrir carpeta')], ok=states[game.key] == 'current' or None, icon=Ps5Saves.pictures(c, game.ident, user)) for game, copies in kept])]
+        actions = [again]
+        if waiting:
+            size = amount(sum(game.size for game in waiting))
+            actions = [action('picked', 'Copiar las marcadas', 'play', job=True), action('all', f'Copiar todas ({len(waiting)} · {size})', job=True, confirm=f'Ocupan hasta {size} en esta Deck. Cerrar antes los juegos en la PS5.'), again]
+        return {'fields': fields, 'actions': actions}
+
+    def run(c, name, progress, cancel):
+        if name in ('search', 'other'):
+            return connect(c, name)
+        result = found(c)
+        if not result:
+            raise ValueError('Buscar primero la PS5.')
+        target, root = result['target'], Ps5Saves.root(c)
+        if name == 'look':
+            try:
+                users = ps5_saves.look(target, progress, cancel)
+            except (OSError, EOFError, ftplib.Error) as error:
+                raise ValueError(ps5_updates._reason(error)) from None
+            progress('Buscando los íconos')
+            ps5_saves.icons(target, [game for user in users for game in user[2]], c.store.root / 'ps5-save-icons')
+            ps5_catalog.app_icons(target, [game.ident for user in users if not user[0] for game in user[2]], icons(c))
+            c.state.ps5_saves = {'target': target, 'users': users}
+            return done('Lista actualizada.')
+        listed = getattr(c.state, 'ps5_saves', None)
+        if not listed or listed['target'] != target or not listed['users']:
+            raise ValueError('La lista cambió. Buscar otra vez.')
+        user, _, games = Ps5Saves.shown(c, listed)
+        if name.startswith('open:'):
+            game = next((game for game in games if game.key == name[5:]), None)
+            if not game or not (root / game.key).is_dir():
+                raise ValueError('La lista cambió. Buscar otra vez.')
+            open_program(['xdg-open', str(root / game.key)])
+            return done('')
+        marked = c.value(f'saves-{user or "homebrew"}', [])
+        chosen = [game for game in games if (name == 'all' or game.key in marked) and ps5_saves.state(root, game) != 'current']
+        if not chosen:
+            raise ValueError('Marcar primero qué partidas copiar.')
+        new, same, problems, cancelled = 0, 0, [], False
+        for index, game in enumerate(chosen):
+            try:
+                if ps5_saves.backup(target, root, game, (lambda text, index=index: progress(f'{index + 1}/{len(chosen)} · {text}')) if len(chosen) > 1 else progress, cancel):
+                    new += 1
+                else:
+                    same += 1
+            except ports.Cancelled:
+                cancelled = True
+                break
+            except (OSError, EOFError, ValueError, ftplib.Error) as error:
+                problems.append(f'{game.name} · {ps5_updates._reason(error)}')
+                if isinstance(error, ps5_saves.NoSpace):
+                    break
+        if cancelled:
+            return done(f'Copia cancelada. Copias nuevas: {new} de {len(chosen)}.')
+        if not new and not same:
+            raise ValueError('\n'.join(problems[:3]))
+        return done('\n'.join((f'Copias nuevas: {new} de {len(chosen)}' if new else 'Las partidas son iguales a la última copia.', *problems[:3])))
 
 
 @tool('ps5-sites', 'ps5', GROUP, 'Sitios de la PS5', 'Las páginas que levantan los archivos .elf y los homebrews de la PS5. Las que se encuentran quedan guardadas.')

@@ -316,7 +316,7 @@ class Ps5Tests(unittest.TestCase):
     def test_the_section_from_the_interface(self):
         self.library()
         state = BridgeState(Store(self.home / 'state'), ROOT)
-        self.assertEqual([card['id'] for card in ui_tools.available(state, 'ps5')], ['ps5-games', 'ps5-files', 'ps5-updates', 'ps5-catalog', 'ps5-sites'])
+        self.assertEqual([card['id'] for card in ui_tools.available(state, 'ps5')], ['ps5-games', 'ps5-files', 'ps5-updates', 'ps5-catalog', 'ps5-saves', 'ps5-sites'])
         self.assertFalse([card for card in ui_tools.available(state, 'app') if card['group'] == 'PS5'])
         address = '%s:%s' % self.console.target
 
