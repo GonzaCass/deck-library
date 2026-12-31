@@ -282,6 +282,62 @@ test('names are shown whole', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('updates: the notes of a version are moved with the stick and open larger', async ({ page }) => {
+  const notes = Array.from({ length: 90 }, (_, i) => `• Cambio ${i + 1}`).join('\n');
+  await page.addInitScript(() => {
+    const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    Object.assign(window, { pad });
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+  const press = async (button: number) => {
+    await page.evaluate((n) => { (window as any).pad.buttons[n].pressed = true; }, button);
+    await page.waitForTimeout(60);
+    await page.evaluate((n) => { (window as any).pad.buttons[n].pressed = false; }, button);
+    await page.waitForTimeout(60);
+  };
+  const stick = async (axis: number, value: number, ms: number) => {
+    await page.evaluate(([a, v]) => { (window as any).pad.axes[a] = v; }, [axis, value]);
+    await page.waitForTimeout(ms);
+    await page.evaluate((a) => { (window as any).pad.axes[a] = 0; }, axis);
+    await page.waitForTimeout(60);
+  };
+  await page.route('**/api/state*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), updates_count: 1, updates_items: [{ id: 'u', kind: 'port', name: 'Demo', installed: 'v1', latest: 'v2', repository: 'demo/port', notes: 'Cambio 1', notes_full: notes, label: '', page: '', can_update: true }] } });
+  });
+  await open(page);
+  await section(page, 'Actualizaciones');
+  await page.locator('[data-card]').first().click();
+  const dialog = page.getByRole('dialog', { name: 'Demo', exact: true });
+  const box = dialog.locator('[data-scroll]');
+  const top = (el = box) => el.evaluate((node) => node.scrollTop);
+  await box.focus();
+  await stick(1, 1, 500);
+  const moved = await top();
+  expect(moved).toBeGreaterThan(70);
+  await expect(box).toBeFocused();
+  await stick(3, 1, 400);
+  expect(await top()).toBeGreaterThan(moved + 60);
+  await page.screenshot({ path: 'e2e/results/notes-selected.png' });
+  for (const button of [0, 2]) { // A and X
+    await press(button);
+    const reader = page.getByRole('dialog', { name: 'Demo v2' });
+    const text = reader.locator('[data-scroll]');
+    await expect(text).toBeFocused();
+    expect((await text.boundingBox())!.height).toBeGreaterThan((await box.boundingBox())!.height * 1.6);
+    await stick(1, 1, 400);
+    expect(await top(text)).toBeGreaterThan(70);
+    if (!button) await page.screenshot({ path: 'e2e/results/notes-large.png' });
+    await press(1); // B goes back to the update, still selected
+    await expect(reader).toBeHidden();
+    await expect(box).toBeFocused();
+  }
+  await box.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await press(13);
+  await expect(dialog.getByRole('button', { name: 'Actualizar' })).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
 test('updates: the card is selected, its button is reached and the frame follows', async ({ page }) => {
   const update = (n: number) => ({ id: `u${n}`, kind: 'port', name: `Demo ${n}`, installed: 'v1', latest: 'v2', repository: `demo/port${n}`, notes: 'Cambios', label: '', page: '', can_update: true });
   await page.route('**/api/state*', async (route) => {

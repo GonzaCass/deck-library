@@ -63,6 +63,25 @@ export function focusContent(game = '') {
   look();
 }
 
+/** Up and down move the text of a selected box of notes. Returns false at its ends, where the focus goes on. */
+export function scrollText(dir: DeckAction): boolean {
+  const box = document.activeElement?.closest<HTMLElement>('[data-scroll]');
+  if (!box || (dir !== 'up' && dir !== 'down')) return false;
+  const before = box.scrollTop;
+  box.scrollTop += dir === 'down' ? 72 : -72;
+  return Math.abs(box.scrollTop - before) >= 1;
+}
+
+/** The right stick moves the selected text, or what is under the open dialog or page. `amount` is in pixels. */
+export function scrollFree(amount: number) {
+  const root = scope();
+  const active = document.activeElement?.closest<HTMLElement>('[data-scroll]');
+  const box = (active && root.contains(active) ? active : null)
+    ?? Array.from(root.querySelectorAll<HTMLElement>('[data-scroll]')).find((el) => el.scrollHeight > el.clientHeight + 1)
+    ?? (root === document.body ? document.querySelector<HTMLElement>('.main-viewport') : root);
+  if (box) box.scrollTop += amount;
+}
+
 /** Move the focus to the nearest control in a direction. Returns false when there is none. */
 export function moveFocus(dir: Extract<DeckAction, 'left' | 'right' | 'up' | 'down'>): boolean {
   showRing();

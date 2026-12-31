@@ -5,6 +5,7 @@ import {
   artPathSrc, cancelPort, fetchTools, openExternal, openToolForm, runTool,
 } from './api';
 import { sound } from './audio';
+import { NotesReader } from './Changelog';
 import { focusFirst } from './focus';
 import { L } from './i18n';
 import { FilePicker } from './PortViews';
@@ -34,7 +35,7 @@ function Field({ field, value, set, pick, act, busy }: {
   switch (field.type) {
     case 'heading': return <h3 className="tool-heading">{field.text}</h3>;
     case 'info': return <p className={`tool-info ${field.tone ?? ''}`}>{field.text}</p>;
-    case 'raw': return <div>{field.copy ? <div className="tool-raw-head"><strong className="tool-label">{field.label}</strong><CopyButton text={field.content ?? ''} /></div> : field.label && <strong className="tool-label">{field.label}</strong>}<pre className="tool-raw" tabIndex={0}>{field.content}</pre></div>;
+    case 'raw': return <div>{field.copy ? <div className="tool-raw-head"><strong className="tool-label">{field.label}</strong><CopyButton text={field.content ?? ''} /></div> : field.label && <strong className="tool-label">{field.label}</strong>}<pre className="tool-raw" tabIndex={0} data-scroll>{field.content}</pre></div>;
     case 'link': return (
       <div className="tool-link">
         <button type="button" className="btn-tactile" onClick={() => void openExternal(field.url ?? '')}><ExternalLink size={15} /> {field.label}</button>
@@ -179,6 +180,7 @@ export function ToolDialog({ tool, jobs, inline = false, onClose, onResult, onJo
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<{ action: ToolAction; extra?: Record<string, FormValue> } | null>(null);
   const [picking, setPicking] = useState<{ field: ToolField; append: boolean } | null>(null);
+  const [reading, setReading] = useState<{ title: string; text: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const job = jobs[`tool:${tool.id}:${tool.target}`.toLowerCase()];
   const running = job?.status === 'running';
@@ -207,6 +209,7 @@ export function ToolDialog({ tool, jobs, inline = false, onClose, onResult, onJo
     setBusy(false);
     if (!res.ok || !res.data) { sound.errorBuzz(); setError(res.error || L('No se pudo completar.', 'It could not be completed.')); return; }
     sound.confirmChime();
+    if (res.data.notes) { setReading(res.data.notes); return; }
     if (res.data.job) {
       onJob(res.data.job);
       // A tool that starts the installation of a port hands over to that task.
@@ -262,7 +265,8 @@ export function ToolDialog({ tool, jobs, inline = false, onClose, onResult, onJo
             setPicking(null);
           }} />
   );
-  if (inline) return <div className="tool-page" ref={box}>{content}{picker}</div>;
+  const notes = reading && <NotesReader title={reading.title} text={reading.text} onClose={() => setReading(null)} />;
+  if (inline) return <div className="tool-page" ref={box}>{content}{picker}{notes}</div>;
   return (
     <div className="modal-backdrop tool-backdrop" onClick={onClose}>
       <div className="modal-card tool-dialog" role="dialog" aria-modal="true" aria-label={form?.label ?? L('Herramienta', 'Tool')} ref={box} onClick={(e) => e.stopPropagation()}>
@@ -272,7 +276,7 @@ export function ToolDialog({ tool, jobs, inline = false, onClose, onResult, onJo
         </div>
         {content}
       </div>
-      {picker}
+      {picker}{notes}
     </div>
   );
 }

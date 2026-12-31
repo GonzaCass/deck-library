@@ -66,7 +66,7 @@ Ports that need one game are listed too, with the edition each one asks for. The
 
 ![New versions of what the PS5 has](../assets/screenshots/en/ps5-updates.png)
 
-**Updates** compares the installed apps and `.elf` files with the versions their projects publish. Some do not say where they come from, so they are listed without a version to install.
+**Updates** compares the installed apps and `.elf` files with the versions their projects publish. For an app that is in the ProsperoStore catalogue, the version reviewed there is used, even when the app does not say which project it comes from. Apps that are not there and do not say it are listed without a version to install. **See changes** shows the notes of each version.
 
 - Saves and settings are kept. The replaced version stays on the PS5, to go back to it from the same page.
 - Close the app on the PS5 before updating it. An updated `.elf` is used the next time it is loaded.
@@ -124,7 +124,7 @@ La tabla de arriba indica qué emulador usa cada consola. También aparecen los 
 
 ![Versiones nuevas de lo que tiene la PS5](../assets/screenshots/es/ps5-updates.png)
 
-**Actualizaciones** compara las aplicaciones y los archivos `.elf` instalados con las versiones que publican sus proyectos. Algunos no dicen de dónde vienen, y aparecen sin una versión para instalar.
+**Actualizaciones** compara las aplicaciones y los archivos `.elf` instalados con las versiones que publican sus proyectos. Si una aplicación está en el catálogo de ProsperoStore, se usa la versión revisada de ahí, aunque la aplicación no diga de qué proyecto viene. Las que no están en el catálogo ni lo dicen aparecen sin una versión para instalar. **Ver cambios** muestra las notas de cada versión.
 
 - Las partidas y los ajustes se conservan. La versión reemplazada queda en la PS5, para volver a ella desde la misma página.
 - Cerrar la aplicación en la PS5 antes de actualizarla. Un `.elf` actualizado se usa la próxima vez que se carga.

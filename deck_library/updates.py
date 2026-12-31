@@ -295,6 +295,8 @@ def release_notes(data,get=fetch_json):
     if not release or release.get('tag_name','').lstrip('v')!=tag.lstrip('v'):return ''
     return (release.get('body') or '')[:8000]
 
+BREAKS=('p','div','summary','details','li','ul','ol','pre','tr','h1','h2','h3','h4','h5','h6')
+
 def notes_text(body):
     """Readable release Markdown without loading images or rendering active HTML."""
     from html.parser import HTMLParser
@@ -307,8 +309,8 @@ def notes_text(body):
         def __init__(self):super().__init__();self.parts=[]
         def handle_data(self,data):self.parts.append(data)
         def handle_starttag(self,tag,attrs):
-            if tag in ('br','p','div','summary','details','li'):self.parts.append('\n')
+            if tag in BREAKS or tag=='br':self.parts.append('\n• ' if tag=='li' else '\n')
         def handle_endtag(self,tag):
-            if tag in ('p','div','summary','details','li'):self.parts.append('\n')
+            if tag in BREAKS:self.parts.append('\n')
     parser=Plain();parser.feed(text)
     return re.sub(r'\n{3,}','\n\n',''.join(parser.parts)).strip()

@@ -17,9 +17,8 @@ from urllib.parse import urljoin
 
 from . import ports, ps5_updates, updates
 from .ps5_ftp import HOMEBREW, Console
-from .ps5_updates import MANAGER, clean
+from .ps5_updates import APPS, MANAGER, clean
 
-APPS = 'https://prosperostore.net/api/v1/'
 PAYLOADS = 'https://itsplk.github.io/ps5-payloads-mirror/payloads_v2.json'
 SOURCE = 'e8cce5d1'  # how Payload Manager calls that list: the start of the SHA-256 of its address
 KINDS = {'console-ports': 'consoles', 'pc-ports': 'pc', 'emulators': 'emulators', 'homebrew-games': 'games', 'video': 'media', 'music': 'media', 'streaming': 'media'}
@@ -167,16 +166,11 @@ def install(target, offer, work, progress=lambda text: None, cancel=None, fetch=
 
 def _install_app(target, offer, folder, progress, cancel, fetch):
     entry = _json(f'{APPS}apps/{offer.id}.json', fetch)
-    source, url, digest = str(entry.get('source_repo')), str(entry.get('artifact_url')), str(entry.get('sha256')).lower()
-    repo = source.removeprefix('https://github.com/')
-    # The file has to be in a release of the project the catalogue names, and be the one that was reviewed.
-    if entry.get('status') != 'available' or entry.get('format') != 'zip' or entry.get('titleid') != offer.title or not ps5_updates.REPO.fullmatch(repo) \
-            or not url.lower().startswith(f'https://github.com/{repo}/releases/download/'.lower()) or not re.fullmatch(r'[0-9a-f]{64}', digest):
-        raise ValueError('El catálogo no trae una descarga que se pueda comprobar.')
-    path = ps5_updates._download({'name': offer.name, 'url': url, 'digest': digest}, folder, ports.MAX_DOWNLOAD, progress, cancel)
+    repo, version, package = ps5_updates.reviewed(entry, offer.title)
+    path = ps5_updates._download({**package, 'name': offer.name}, folder, ports.MAX_DOWNLOAD, progress, cancel)
     app = ps5_updates.App(offer.title, offer.name, offer.title, '', False, '', repo)
     try:
-        ps5_updates.install(target, app, path, clean(entry.get('tag'), 60) or offer.version, progress, cancel, new=True)
+        ps5_updates.install(target, app, path, version or offer.version, progress, cancel, new=True)
     except zipfile.BadZipFile:
         raise ValueError('El paquete está dañado.') from None
 

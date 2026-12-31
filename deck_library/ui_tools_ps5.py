@@ -210,10 +210,11 @@ class Ps5Updates:
         apps, elves = checked['apps'], checked['payloads']
         new = [(f'app:{i}', app, f'Se descarga de github.com/{app.repo}.') for i, app in enumerate(apps) if app.state == 'update']
         new += [(f'elf:{i}', item, Ps5Updates.origin(item)) for i, item in enumerate(elves) if item.state == 'update']
-        fields.append(rows([row(item.name, f'{item.version} → {item.latest}' if item.version and item.latest else item.latest and f'Versión publicada: {item.latest}', origin,
-                                [action(ident, 'Actualizar', 'play', job=True, confirm=f'{origin}\n{Ps5Updates.KEEPS}')], icon=item.icon) for ident, item, origin in new], 'No hay actualizaciones.'))
+        changes = lambda ident, item: [action('notes:' + ident, 'Ver cambios')] if item.notes else []
+        fields.append(rows([row(item.name, f'{item.version} → {item.latest}' if item.version and item.latest else item.latest and f'Versión publicada: {item.latest}', Ps5Updates.excerpt(item) or origin,
+                                [action(ident, 'Actualizar', 'play', job=True, confirm=f'{origin}\n{Ps5Updates.KEEPS}'), *changes(ident, item)], icon=item.icon) for ident, item, origin in new], 'No hay actualizaciones.'))
         unsure = [row(app.name, f'Instalada: {app.version} · Publicada: {app.latest}', 'Los números no se pueden comparar. Revisar si hace falta.',
-                      [action(f'app:{i}', 'Instalar la publicada', job=True, confirm=f'Se descarga de github.com/{app.repo}.\n{Ps5Updates.KEEPS}')], icon=app.icon) for i, app in enumerate(apps) if app.state == 'unknown']
+                      [action(f'app:{i}', 'Instalar la publicada', job=True, confirm=f'Se descarga de github.com/{app.repo}.\n{Ps5Updates.KEEPS}'), *changes(f'app:{i}', app)], icon=app.icon) for i, app in enumerate(apps) if app.state == 'unknown']
         if unsure:
             fields += [heading('Sin confirmar'), rows(unsure)]
         if checked['previous']:
@@ -244,6 +245,10 @@ class Ps5Updates:
             item.icon = ps5_catalog.icon_of(item, pictures) or next((app.icon for app in checked['apps'] if project and app.repo == project), '')
         return checked
 
+    def excerpt(item):
+        text = ' '.join(item.notes.split())
+        return text if len(text) <= 180 else text[:180].rsplit(' ', 1)[0] + '…'
+
     def origin(item):
         if item.origin == 'app':
             return 'Es el que trae ahora su homebrew.'
@@ -261,6 +266,10 @@ class Ps5Updates:
                 c.state.ps5_updates = {**Ps5Updates.check(c, target, progress, cancel), 'target': target}
                 return done('Búsqueda terminada.')
             checked = c.state.ps5_updates
+            if name.startswith('notes:'):
+                _, kind, index = name.split(':')
+                item = checked['apps' if kind == 'app' else 'payloads'][int(index)]
+                return done('', notes={'title': f'{item.name} {item.latest}'.strip(), 'text': item.notes})
             if name.startswith('back:'):
                 key = name[5:]
                 app = next((app for app in checked['apps'] if app.id == key), None)

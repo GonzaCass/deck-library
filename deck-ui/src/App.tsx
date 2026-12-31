@@ -101,8 +101,9 @@ import {
 import { Ps5Section } from './Ps5View';
 import { SyncSection } from './SyncView';
 import { type DeckAction, useDeckControls } from './gamepad';
-import { focusContent, focusFirst, moveFocus } from './focus';
+import { focusContent, focusFirst, moveFocus, scrollText } from './focus';
 import { changePage, fadeClosedDialogs, placeGlider, showRing } from './motion';
+import { Changelog } from './Changelog';
 import { L, STRINGS, setLang } from './i18n';
 import { AmbientCover, ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
 import { RequestsSection } from './RequestsView';
@@ -828,12 +829,15 @@ export default function App() {
         return;
       }
       if (action === 'search') {
+        const notes = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-scroll]');
+        if (notes) { if ('opens' in notes.dataset) notes.click(); return; }
         sound.confirmChime();
         setSelectedGameId(null);
         window.setTimeout(() => searchRef.current?.focus(), 0);
         return;
       }
       if (action === 'left' || action === 'right' || action === 'up' || action === 'down') {
+        if (scrollText(action)) return;
         if (moveFocus(action)) sound.navTick();
         return;
       }
@@ -1847,9 +1851,11 @@ export default function App() {
               <strong style={{ display: 'block', marginBottom: 8, fontSize: '0.88rem', fontFamily: 'var(--font-display)' }}>
                 {L('Cambios de esta versión', 'Changes in this version')}
               </strong>
-              <pre className="modal-changelog">
-                {changelogLoading ? L('Cargando…', 'Loading…') : (updateChangelog || L('El proyecto no publicó notas de esta versión.', 'The project published no notes for this version.'))}
-              </pre>
+              <Changelog
+                title={`${selectedUpdate.name} ${selectedUpdate.latest}`}
+                text={changelogLoading ? '' : updateChangelog}
+                empty={changelogLoading ? L('Cargando…', 'Loading…') : L('El proyecto no publicó notas de esta versión.', 'The project published no notes for this version.')}
+              />
             </div>
 
             <div className="action-row" style={{ justifyContent: 'flex-end' }}>

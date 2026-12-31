@@ -1,8 +1,9 @@
 /**
  * Steam Deck / Gamepad API + Keyboard controller hook.
- * Supports D-pad, Left Stick, A/B/X/Y, and LB/RB tab switching at 60Hz with crisp repeat timing.
+ * Supports D-pad, Left Stick, Right Stick to scroll, A/B/X/Y, and LB/RB tab switching at 60Hz with crisp repeat timing.
  */
 import { useEffect, useRef } from 'react';
+import { scrollFree } from './focus';
 
 export type DeckAction =
   | 'left'
@@ -98,7 +99,10 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
     let held: DeckAction | null = null;
     let nextDirAt = 0;
 
+    let last = 0;
     const poll = (ts: number) => {
+      const passed = Math.min(50, ts - last);
+      last = ts;
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       const pad = pads.find((p): p is Gamepad => Boolean(p && p.connected));
       if (pad) {
@@ -114,6 +118,9 @@ export function useDeckControls(onAction: (action: DeckAction) => void) {
         edge(4, 'tabPrev');       // L1 / LB
         edge(5, 'tabNext');       // R1 / RB
         edge(8, 'toggleSidebar'); // View / Select (toggle left sidebar)
+
+        const free = pad.axes[3] ?? 0;
+        if (Math.abs(free) > 0.2) scrollFree(Math.trunc(free * Math.abs(free) * passed * 1.4) || Math.sign(free));
 
         const ax = pad.axes[0] ?? 0;
         const ay = pad.axes[1] ?? 0;

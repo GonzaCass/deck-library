@@ -708,6 +708,7 @@ export interface ToolForm extends ToolCard { target: string; intro: string; fiel
 export interface ToolResult {
   job: PortJob | null; message: string; close?: boolean; gone?: boolean; open_game?: string; open_port?: string; values?: Record<string, FormValue>;
   sites?: Array<{ port: number; name: string; url: string }>;
+  notes?: { title: string; text: string };
 }
 export function fetchTools(scope: string, id = '') {
   return request<{ tools: ToolCard[] }>(`/api/tools?${new URLSearchParams({ scope, id }).toString()}`);

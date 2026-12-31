@@ -1970,6 +1970,12 @@ body,
   overflow-y: auto;
 }
 
+pre.modal-changelog { cursor: zoom-in; overflow-wrap: anywhere; }
+.notes-hint { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--dim); font-size: 0.76rem; }
+.notes-backdrop { z-index: 95; }
+.notes-reader { width: min(1080px, 96vw); height: 92vh; max-height: 92vh; overflow: hidden; }
+.notes-reader .modal-changelog { flex: 1; min-height: 0; max-height: none; padding: 20px 24px; font-size: 1.12rem; line-height: 1.65; cursor: auto; }
+
 [data-theme='light'] .modal-changelog {
   background: rgba(241, 245, 249, 0.9);
 }

@@ -23,6 +23,7 @@ from . import ports, updates
 from .diskspace import ensure_space
 from .ps5_ftp import BLOCK, HOMEBREW, Console
 
+APPS = 'https://prosperostore.net/api/v1/'  # the open catalogue of ProsperoStore
 WORK = '/data/deckstop'
 RECORD, CHANGES = 'deckstop-install.json', 'deckstop-cambios.json'
 STORE = '/data/recompstore'
@@ -45,6 +46,8 @@ class App:
     def __init__(self, ident, name, title, version, exact, recorded, repo):
         self.id, self.name, self.title, self.version, self.exact, self.recorded, self.repo = ident, name, title, version, exact, recorded, repo
         self.latest, self.icon, self.state = '', '', 'unknown' if repo else 'none'  # current, update, unknown, failed or none
+        self.notes = ''  # what changed in the version to install
+        self.package = None  # the reviewed file of the catalogue, when that is the version to install
 
 
 class Payload:
@@ -52,7 +55,7 @@ class Payload:
 
     def __init__(self, folder, name, meta, file, size):
         self.folder, self.name, self.meta, self.file, self.size = folder, name, meta, file, size
-        self.version, self.latest, self.origin, self.state, self.source, self.icon = clean(meta.get('version')), '', '', 'none', None, ''
+        self.version, self.latest, self.origin, self.state, self.source, self.icon, self.notes = clean(meta.get('version')), '', '', 'none', None, '', ''
 
 
 def clean(value, limit=80):
@@ -99,11 +102,28 @@ def compare(installed, latest, exact=True):
     return 'unknown' if not exact else 'update' if y > x else 'current'  # the internal number of an app often differs from the published one
 
 
-def tags(repo, fetch=None):
-    """The newest versions in the public feed of a project, which has no hourly limit."""
+def releases(repo, fetch=None):
+    """{version: notes} of the newest versions in the public feed of a project, which has no hourly limit."""
     feed = (fetch or updates.fetch)(f'https://github.com/{repo}/releases.atom').decode('utf-8', 'replace')
-    found = re.findall(r'<link\b[^>]*href="https://github\.com/[^"/]+/[^"/]+/releases/tag/([^"]+)"', feed)
-    return [clean(urllib.parse.unquote(html.unescape(tag))) for tag in dict.fromkeys(found)]
+    found = {}
+    for entry in feed.split('<entry>'):
+        tag = re.search(r'<link\b[^>]*href="https://github\.com/[^"/]+/[^"/]+/releases/tag/([^"]+)"', entry)
+        if tag:
+            notes = re.search(r'<content\b[^>]*>(.*?)</content>', entry, re.S)
+            found.setdefault(clean(urllib.parse.unquote(html.unescape(tag[1]))), updates.notes_text(html.unescape(notes[1]))[:8000] if notes else '')
+    return found
+
+
+def tags(repo, fetch=None):
+    return list(releases(repo, fetch))
+
+
+def _payload_notes(item, fetch):
+    """What changed in a payload, from the project its list names."""
+    project = re.match(r'https://github\.com/([\w.-]+/[\w.-]+)', str(item.source.get('source') or '')) if item.origin == 'list' else None
+    if project:
+        found = releases(project[1], fetch)
+        item.notes = next((notes for tag, notes in found.items() if _bare(tag) == _bare(item.latest)), '')
 
 
 def newest(version, exact, found):
@@ -236,10 +256,10 @@ def _find_payload_update(console, item, published, fetch):
     project = ELF_PROJECTS.get(item.file.lower())
     if project:
         repo, name = project
-        latest = tags(repo, fetch)[0]
+        latest, notes = next(iter(releases(repo, fetch).items()))
         new = next((asset for asset in assets(repo, latest, fetch) if asset['name'] == name and asset['digest']), None)
         if new:
-            item.origin, item.latest, item.source = 'project', latest, new
+            item.origin, item.latest, item.source, item.notes = 'project', latest, new, notes
             item.state = 'current' if _digest(console, f'{item.folder}/{item.file}') == new['digest'] else 'update'
         return
     # It is the same file a homebrew had before its last update: the app now brings a newer one.
@@ -252,18 +272,71 @@ def _find_payload_update(console, item, published, fetch):
                 return
 
 
+def reviewed(entry, title):
+    """(project, version, file) of a catalogue entry. The file has to be in a release of the project the catalogue names."""
+    repo, url, digest = str(entry.get('source_repo')).removeprefix('https://github.com/'), str(entry.get('artifact_url')), str(entry.get('sha256')).lower()
+    if entry.get('status') != 'available' or entry.get('format') != 'zip' or entry.get('titleid') != title or not REPO.fullmatch(repo) \
+            or not url.lower().startswith(f'https://github.com/{repo}/releases/download/'.lower()) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise ValueError('El catálogo no trae una descarga que se pueda comprobar.')
+    return repo, clean(entry.get('tag'), 60) or clean(entry.get('version'), 60), {'name': clean(entry.get('name')) or title, 'url': url, 'digest': digest}
+
+
+def _same_name(one, other):
+    one, other = (re.sub(r'[\W_]', '', text.lower()) for text in (one, other))
+    return min(len(one), len(other)) > 2 and (one in other or other in one)
+
+
+def _from_catalog(found, fetch, cancel):
+    """Fill in the project and the reviewed version of the apps the catalogue knows. An app that is not there, or comes from another project, is left as it was."""
+    ask = lambda name: _parse((fetch or updates.fetch)(APPS + name, 16 * 1024 ** 2))
+    try:
+        listed = ask('index.json').get('apps')
+    except (OSError, ValueError):
+        return
+    entries = {}
+    for entry in listed if isinstance(listed, list) else []:
+        if isinstance(entry, dict) and entry.get('status') == 'available' and re.fullmatch(r'[A-Z]{4}\d{5}(?:-[\w.-]+)?', str(entry.get('id'))):
+            entries.setdefault(entry.get('titleid'), []).append(entry)
+
+    def look(app):
+        for listed in entries.get(app.title, ()):
+            # Two projects can use the same identifier: without a known project, the name has to agree too.
+            if not app.repo and not _same_name(app.name, clean(listed.get('name'))):
+                continue
+            ports.check_cancel(cancel)
+            try:
+                entry = ask(f'apps/{listed["id"]}.json')
+                repo, version, package = reviewed(entry, app.title)
+            except (OSError, ValueError):
+                continue
+            if app.repo and app.repo.lower() != repo.lower():
+                continue
+            state = compare(app.version, version, app.exact)
+            if state == 'unknown' and not app.exact and compare(app.version, entry.get('content_version')) == 'update':
+                state = 'update'  # what the console has is older than what that package says of itself
+            app.repo, app.latest, app.state, app.package = app.repo or repo, version, state, package
+            app.notes = updates.notes_text(entry.get('release_notes'))[:8000]
+            return
+    with ThreadPoolExecutor(6) as pool:
+        list(pool.map(look, [app for app in found if app.title in entries]))
+
+
 def check(target, progress=lambda text: None, cancel=None, fetch=None):
     """{'apps', 'payloads', 'previous'}: what is installed, what is new, and what can go back."""
     progress('Buscando los homebrews de la PS5')
     found = apps(target)
-    projects = list(dict.fromkeys(app.repo for app in found if app.repo))
+    progress('Buscando en el catálogo')
+    _from_catalog(found, fetch, cancel)
+    # The project itself is asked when the catalogue does not settle it.
+    pending = [app for app in found if app.repo and (not app.package or app.state == 'unknown')]
+    projects = list(dict.fromkeys(app.repo for app in pending))
     done = 0
 
     def ask(repo):
         nonlocal done
         ports.check_cancel(cancel)
         try:
-            return tags(repo, fetch)
+            return releases(repo, fetch)
         except (OSError, ValueError):
             return None
         finally:
@@ -271,10 +344,11 @@ def check(target, progress=lambda text: None, cancel=None, fetch=None):
             progress(f'Buscando versiones nuevas: {done} de {len(projects)}')
     with ThreadPoolExecutor(6) as pool:
         published = dict(zip(projects, pool.map(ask, projects)))
-    for app in found:
-        if app.repo:
-            answer = published[app.repo]
-            app.latest, app.state = ('', 'failed') if answer is None else newest(app.version, app.exact, answer)
+    for app in pending:
+        answer = published[app.repo]
+        latest, state = ('', 'failed') if answer is None else newest(app.version, app.exact, list(answer))
+        if not app.package or state in ('current', 'update'):
+            app.latest, app.state, app.package, app.notes = latest, state, None, (answer or {}).get(latest, '')
     progress('Comprobando los archivos .elf de la PS5')
     with Console(target, 30) as console:
         elves, lists = payloads(console), {}
@@ -282,8 +356,13 @@ def check(target, progress=lambda text: None, cancel=None, fetch=None):
             ports.check_cancel(cancel)
             try:
                 _find_payload_update(console, item, lists, fetch)
-            except (updates.RateLimited, urllib.error.URLError, ValueError, IndexError, TimeoutError):
+            except (updates.RateLimited, urllib.error.URLError, ValueError, StopIteration, TimeoutError):
                 item.state = 'failed'
+            if item.state == 'update' and not item.notes:
+                try:
+                    _payload_notes(item, fetch)
+                except (OSError, ValueError):
+                    pass  # the update does not depend on its notes
         names = {app.id: app.name for app in found}
         previous = [(entry.name, names[entry.name]) for entry in console.list(WORK + '/anterior') if entry.folder and entry.name in names]
         by_key = {_key(item): item for item in elves}
@@ -542,7 +621,7 @@ def _download(asset, folder, limit, progress, cancel):
 
 
 def update_app(target, app, work, progress=lambda text: None, cancel=None, fetch=None):
-    candidates = packages(app, assets(app.repo, app.latest, fetch))
+    candidates = [app.package] if app.package else packages(app, assets(app.repo, app.latest, fetch))
     if not candidates:
         raise ValueError('Esa versión no publica un .zip para PS5.')
     work.mkdir(parents=True, exist_ok=True)
