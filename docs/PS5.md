@@ -66,6 +66,8 @@ Ports that need one game are listed too, with the edition each one asks for. The
 
 ![New versions of what the PS5 has](../assets/screenshots/en/ps5-updates.png)
 
+![What changed in a version, in large text](../assets/screenshots/en/notes.png)
+
 **Updates** compares the installed apps and `.elf` files with the versions their projects publish. For an app that is in the ProsperoStore catalogue, the version reviewed there is used, even when the app does not say which project it comes from. Apps that are not there and do not say it are listed without a version to install. **See changes** shows the notes of each version.
 
 - Saves and settings are kept. The replaced version stays on the PS5, to go back to it from the same page.
@@ -123,6 +125,8 @@ La tabla de arriba indica qué emulador usa cada consola. También aparecen los 
 ### Actualizaciones
 
 ![Versiones nuevas de lo que tiene la PS5](../assets/screenshots/es/ps5-updates.png)
+
+![Los cambios de una versión, en letra grande](../assets/screenshots/es/notes.png)
 
 **Actualizaciones** compara las aplicaciones y los archivos `.elf` instalados con las versiones que publican sus proyectos. Si una aplicación está en el catálogo de ProsperoStore, se usa la versión revisada de ahí, aunque la aplicación no diga de qué proyecto viene. Las que no están en el catálogo ni lo dicen aparecen sin una versión para instalar. **Ver cambios** muestra las notas de cada versión.
 
