@@ -1229,8 +1229,8 @@ body,
 
 .detail-hero {
   display: grid;
-  grid-template-columns: 226px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: 172px minmax(0, 1fr);
+  gap: 26px;
   align-items: center;
   padding: 22px 26px;
   border-radius: 22px;
@@ -1240,7 +1240,7 @@ body,
 }
 
 .detail-cover-wrap {
-  width: 226px;
+  width: 172px;
   aspect-ratio: 2 / 3;
   border-radius: 16px;
   overflow: hidden;
@@ -1396,8 +1396,8 @@ body,
 
 .profiles-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
 }
 
 .profile-card {
@@ -2291,3 +2291,35 @@ textarea.tool-input { resize: vertical; }
 @keyframes dialogIn { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
 
 .tool-raw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+
+/* The page of a game: a few sections, each with its own colour and icon, and their options inside. */
+.btn-round { width: 48px; height: 48px; padding: 0; justify-content: center; }
+.game-sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.game-sections button, .section-rows button { display: flex; align-items: center; gap: 14px; width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.game-sections button { min-height: 74px; padding: 13px 16px; border-radius: 16px; }
+.section-rows { display: flex; flex-direction: column; gap: 8px; }
+.section-rows button { min-height: 62px; padding: 10px 14px; border-radius: 13px; background: var(--surface-solid); }
+.game-sections button:hover, .section-rows button:hover { border-color: color-mix(in srgb, var(--section) 60%, transparent); background: var(--raised); }
+.section-icon { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--section) 17%, transparent); color: var(--section); }
+.section-rows .section-icon { width: 38px; height: 38px; border-radius: 11px; }
+[data-theme='light'] .section-icon { color: color-mix(in srgb, var(--section) 52%, #0f172a); background: color-mix(in srgb, var(--section) 28%, transparent); }
+.section-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.section-text strong { font: 700 0.98rem/1.25 var(--font-display); }
+.section-text small { color: var(--dim); font-size: 0.82rem; line-height: 1.35; }
+.section-more { flex-shrink: 0; color: var(--dim); }
+.section-rows .danger { --section: #f87171; }
+.section-rows .danger strong { color: #fca5a5; }
+[data-theme='light'] .section-rows .danger strong { color: #b91c1c; }
+.section-dialog .modal-head p { margin: 4px 0 0; color: var(--dim); font-size: 0.9rem; }
+.section-tech { display: flex; flex-direction: column; color: var(--dim); font-size: 0.86rem; }
+.section-tech summary { min-height: 36px; align-content: center; cursor: pointer; }
+.section-tech span { display: block; margin-top: 5px; font-size: 0.8rem; overflow-wrap: anywhere; }
+.section-tech .bad { color: #fca5a5; }
+[data-theme='light'] .section-tech .bad { color: #b91c1c; }
+
+/* The page of a game in the light theme. The top stays dark, like the art behind it. */
+.deck-shell { color: var(--text); }
+[data-theme='light'] .detail-hero { --text: #f5f7fc; --dim: #c3cbdb; --line: rgba(255, 255, 255, 0.16); --line-strong: rgba(255, 255, 255, 0.3); color: var(--text); background-color: #172033; }
+[data-theme='light'] .back-pill, [data-theme='light'] .profile-card { background: var(--surface); }
+[data-theme='light'] .profile-card.active { background: linear-gradient(135deg, rgba(20, 184, 166, 0.24), #fff); }
+[data-theme='light'] .profile-icon { background: #263147; }

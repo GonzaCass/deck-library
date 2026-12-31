@@ -78,7 +78,27 @@ test('library filters, search and the game page', async ({ page }) => {
   await page.getByPlaceholder('Buscar juegos y ports…').fill('');
   await cards.filter({ hasText: 'Donkey Kong Bananza' }).first().click();
   await expect(page.locator('.detail-page').getByRole('button', { name: 'Jugar', exact: true })).toBeFocused();
-  await expect(page.getByRole('button', { name: /Steam/ })).toBeVisible();
+  await expect(page.locator('.detail-page').getByText('En Steam', { exact: true })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('each section of a game opens its options and gives the focus back', async ({ page }) => {
+  await open(page);
+  await section(page, 'Mis juegos');
+  await page.locator('main .game-card').filter({ hasText: 'Donkey Kong Bananza' }).first().click();
+  const tiles = page.locator('.game-sections button');
+  await expect(tiles.first()).toBeVisible();
+  for (let i = 0; i < await tiles.count(); i += 1) {
+    await page.keyboard.press('ArrowDown');
+    await tiles.nth(i).focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.locator('.section-rows button').first()).toBeFocused();
+    expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(tiles.nth(i)).toBeFocused();
+  }
   expect(problems).toEqual([]);
 });
 

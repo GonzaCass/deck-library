@@ -4,6 +4,7 @@ Every release has its notes on [GitHub](https://github.com/GonzaCass/deck-librar
 
 | Version | Date | Title |
 | --- | --- | --- |
+| [2.5.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.5.0) | 2026-12-31 | A simpler game page: play first, and everything else in six sections |
 | [2.4.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.4.0) | 2026-12-31 | Choose the Eden version that opens Switch games, and report a game that closes with an error from its page |
 | [2.3.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.3.0) | 2026-12-27 | Each port says before installing whether it can be installed on the Deck, offers what does work, and guides the ones each person has to build |
 | [2.2.1](https://github.com/GonzaCass/deck-library/releases/tag/v2.2.1) | 2026-12-23 | Games sent from the PC with Deckstop show up in My games |

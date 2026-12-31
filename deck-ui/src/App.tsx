@@ -11,8 +11,6 @@ import {
   Cpu,
   Download,
   ExternalLink,
-  EyeOff,
-  FolderOpen,
   Gamepad2,
   HardDrive,
   Home,
@@ -29,6 +27,7 @@ import {
   Save,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Star,
   Bug,
@@ -105,6 +104,7 @@ import { changePage, fadeClosedDialogs, placeGlider, showRing } from './motion';
 import { L, STRINGS, setLang } from './i18n';
 import { AmbientCover, ConsolePicker, CoverGraphic, LocatePanel, PortCoverThumb } from './parts';
 import { RequestsSection } from './RequestsView';
+import { GameSections, SectionDialog, type SectionId, useGameTools } from './GameSections';
 import { type OpenTool, ToolDialog, ToolList } from './ToolViews';
 import { NativePortPanel, PortCard, PortPage, PortsSection, type PortTab } from './PortViews';
 
@@ -180,6 +180,8 @@ export default function App() {
   const [requestStart, setRequestStart] = useState<{ game: GameItem | null; view?: 'new' | 'report'; crash?: GameCrash; key: number }>({ game: null, key: 0 });
   const [openTool, setOpenTool] = useState<OpenTool | null>(null);
   const [toolVersion, setToolVersion] = useState(0);
+  const [gameSection, setGameSection] = useState<SectionId | null>(null);
+  const gameTools = useGameTools(selectedGameId, toolVersion);
   /** The task whose window is open. */
   const [openJob, setOpenJob] = useState('');
   const [screenOff, setScreenOff] = useState(false);
@@ -620,6 +622,7 @@ export default function App() {
     let active = true;
     setCoverPickerOpen(false);
     setCoverCandidates([]);
+    setGameSection(null);
     if (!selectedGameId) {
       setDetail(null);
       return;
@@ -1115,9 +1118,7 @@ export default function App() {
                 </div>
 
                 <h1 className="detail-title">{selectedGame.name}</h1>
-                <p className="detail-subtitle">
-                  {selectedGame.note || `${selectedGame.kind === 'port' ? t.nativePort : selectedGame.platform}`}
-                </p>
+                {selectedGame.note && selectedGame.note !== selectedGame.platform && <p className="detail-subtitle">{selectedGame.note}</p>}
 
                 {selectedGame.missing_label && (
                   <div className="missing-callout" role="status">
@@ -1156,44 +1157,14 @@ export default function App() {
                   >
                     <Play size={18} fill="currentColor" /> {selectedGame.kind === 'emulated' && detail?.native_ports?.some((p) => p.working) ? L('Jugar con el emulador', 'Play with the emulator') : t.play}
                   </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
-                    onClick={() => void handleAddToSteam(selectedGame)}
-                  >
-                    <Gamepad2 size={17} /> {selectedGame.in_steam ? t.inSteam : t.addToSteam}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
-                    onClick={() => void handleSearchCovers(selectedGame)}
-                  >
-                    <Image size={16} /> {L('Carátula', 'Cover')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
-                    onClick={() => void handleOpenFolder(selectedGame)}
-                  >
-                    <FolderOpen size={16} /> {L('Carpeta', 'Folder')}
-                  </button>
-                  {selectedGame.kind === 'port' && selectedGame.repository && (
-                    <button type="button" className="btn-tactile" onClick={() => void openPortByRepo(selectedGame.repository)}>
-                      <Download size={16} /> {L('Archivos y actualización', 'Files and update')}
+                  {!selectedGame.in_steam && (
+                    <button type="button" className="btn-tactile btn-big" onClick={() => void handleAddToSteam(selectedGame)}>
+                      <Gamepad2 size={17} /> {t.addToSteam}
                     </button>
                   )}
                   <button
                     type="button"
-                    className="btn-tactile"
-                    title={L('Ocultar de la biblioteca', 'Hide from the library')}
-                    aria-label={L('Ocultar de la biblioteca', 'Hide from the library')}
-                    onClick={() => void handleHideGame(selectedGame)}
-                  >
-                    <EyeOff size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-tactile"
+                    className="btn-tactile btn-round"
                     title={L('Favorito', 'Favorite')}
                     aria-label={L('Favorito', 'Favorite')}
                     aria-pressed={selectedGame.favorite}
@@ -1204,6 +1175,7 @@ export default function App() {
                 </div>
 
                 <div className="tech-tags">
+                  {selectedGame.in_steam && <span className="tech-tag verified"><CheckCircle2 size={13} /> {t.inSteam}</span>}
                   {selectedGame.tags.map((tag) => (
                     <span
                       key={tag}
@@ -1229,36 +1201,6 @@ export default function App() {
                 </div>
               </div>
             </div>
-
-            {coverPickerOpen && (
-              <div className="glass-panel">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                  <strong>{L('Elegir carátula para', 'Choose a cover for')} {selectedGame.name}</strong>
-                  <button type="button" className="console-picker-btn" onClick={() => setCoverPickerOpen(false)}>
-                    <X size={14} /> {L('Cerrar', 'Close')}
-                  </button>
-                </div>
-                {coverSearching ? (
-                  <p style={{ margin: 0, color: 'var(--dim)' }}>{L('Buscando carátulas…', 'Searching for covers…')}</p>
-                ) : coverCandidates.length > 0 ? (
-                  <div className="cover-picker-grid">
-                    {coverCandidates.map((cand) => (
-                      <button
-                        key={cand.url}
-                        type="button"
-                        className="cover-candidate-card"
-                        onClick={() => void handlePickCover(selectedGame, cand)}
-                      >
-                        <img src={cand.url} alt={cand.title} loading="lazy" />
-                        <span>{cand.provider}</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ margin: 0, color: 'var(--dim)' }}>{L('No se encontraron carátulas para este título.', 'No covers were found for this title.')}</p>
-                )}
-              </div>
-            )}
 
             {detail?.last_crash && (
               <div className="port-job error" role="status">
@@ -1295,8 +1237,12 @@ export default function App() {
                       ? <Zap size={20} color="#2dd4bf" />
                       : low.includes('calidad') || low.includes('quality')
                         ? <Sparkles size={20} color="#fbbf24" />
-                        : <Leaf size={20} color="#34d399" />;
+                        : low.includes('compatib')
+                          ? <ShieldCheck size={20} color="#60a5fa" />
+                          : <Leaf size={20} color="#34d399" />;
                     const busy = applyingPresetId === p.id;
+                    // "Switch — Quality" on the page of a Switch game: the console is already said above.
+                    const name = p.name.startsWith(`${selectedGame.platform} — `) ? p.name.slice(selectedGame.platform.length + 3) : p.name;
                     return (
                       <button
                         key={p.id}
@@ -1308,7 +1254,7 @@ export default function App() {
                         <span className="profile-icon">{icon}</span>
                         <span className="profile-body">
                           <span className="profile-head">
-                            <strong>{p.name}</strong>
+                            <strong>{name}</strong>
                             {p.applied && <span className="active-pill">{t.activeBadge}</span>}
                           </span>
                           <span>
@@ -1332,24 +1278,7 @@ export default function App() {
               )}
             </div>
 
-            <ToolList scope="game" target={selectedGame.id} version={toolVersion} onOpen={openToolFor} />
-            <div className="action-row">
-              <button type="button" className="btn-tactile" onClick={() => askFor('new', selectedGame)}><MessageSquare size={16} /> {L('Pedir ayuda con este juego', 'Ask for help with this game')}</button>
-              <button type="button" className="btn-tactile" onClick={() => askFor('report', selectedGame)}><TriangleAlert size={16} /> {L('Avisar de un problema', 'Report a problem')}</button>
-            </div>
-
-            {detail && detail.diagnostics.length > 0 && (
-              <details className="glass-panel" style={{ padding: '14px 18px' }}>
-                <summary>{L('Información técnica', 'Technical information')}</summary>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {detail.diagnostics.map((d, idx) => (
-                    <span key={idx} style={{ fontSize: '0.8rem', color: d.ok ? '#86efac' : '#fca5a5', wordBreak: 'break-all' }}>
-                      {d.ok ? '✓' : '✗'} {d.text}
-                    </span>
-                  ))}
-                </div>
-              </details>
-            )}
+            <GameSections game={selectedGame} tools={gameTools} onOpen={setGameSection} />
           </section>
         ) : bridgeOffline ? (
           <section className="page-enter" key="offline">
@@ -1826,9 +1755,9 @@ export default function App() {
           <div className="hints-group">
             {selectedGame ? (
               <>
-                <span className="hint-item">{glyph('a')} {t.launchHint}</span>
-                <span className="hint-item">{glyph('x')} {t.switchProfileHint}</span>
-                <span className="hint-item">{glyph('y')} {t.portOptionsHint}</span>
+                <span className="hint-item">{glyph('a')} {t.selectHint}</span>
+                <span className="hint-item">{glyph('x')} {t.searchHint}</span>
+                <span className="hint-item">{glyph('y')} {L('Favorito', 'Favorite')}</span>
                 <span className="hint-item">{glyph('b')} {t.backHint}</span>
               </>
             ) : (
@@ -1953,6 +1882,56 @@ export default function App() {
         </div>
       )}
 
+      {selectedGame && gameSection && (
+        <SectionDialog
+          key={gameSection}
+          id={gameSection}
+          game={selectedGame}
+          tools={gameTools}
+          onClose={() => setGameSection(null)}
+          actions={{
+            tool: (id) => openToolFor({ id, target: selectedGame.id }),
+            addToSteam: () => void handleAddToSteam(selectedGame),
+            findCover: () => void handleSearchCovers(selectedGame),
+            folder: () => void handleOpenFolder(selectedGame),
+            portFiles: selectedGame.kind === 'port' && selectedGame.repository ? () => { setGameSection(null); void openPortByRepo(selectedGame.repository); } : undefined,
+            hide: () => void handleHideGame(selectedGame),
+            ask: () => { setGameSection(null); askFor('new', selectedGame); },
+            report: () => { setGameSection(null); askFor('report', selectedGame); },
+          }}
+        >
+          {gameSection === 'help' && detail && detail.diagnostics.length > 0 && (
+            <details className="section-tech">
+              <summary>{L('Información técnica', 'Technical information')}</summary>
+              {detail.diagnostics.map((d) => <span key={d.text} className={d.ok ? 'ok' : 'bad'}>{d.ok ? '✓' : '✗'} {d.text}</span>)}
+            </details>
+          )}
+        </SectionDialog>
+      )}
+      {selectedGame && coverPickerOpen && (
+        <div className="modal-backdrop" onClick={() => setCoverPickerOpen(false)}>
+          <div className="modal-card" role="dialog" aria-modal="true" aria-label={L('Elegir carátula', 'Choose a cover')} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <div><h2>{L('Elegir carátula', 'Choose a cover')}</h2><p>{selectedGame.name}</p></div>
+              <button type="button" className="console-picker-btn" data-close data-first onClick={() => setCoverPickerOpen(false)}><X size={14} /> {L('Cerrar', 'Close')}</button>
+            </div>
+            {coverSearching ? (
+              <p className="tool-info" role="status">{L('Buscando carátulas…', 'Searching for covers…')}</p>
+            ) : coverCandidates.length > 0 ? (
+              <div className="cover-picker-grid">
+                {coverCandidates.map((cand) => (
+                  <button key={cand.url} type="button" className="cover-candidate-card" onClick={() => void handlePickCover(selectedGame, cand)}>
+                    <img src={cand.url} alt={cand.title} loading="lazy" />
+                    <span>{cand.provider}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="tool-info">{L('No se encontraron carátulas para este juego.', 'No covers were found for this game.')}</p>
+            )}
+          </div>
+        </div>
+      )}
       {openTool && (
         <ToolDialog key={`${openTool.id}:${openTool.target}`} tool={openTool} jobs={jobs} onJob={addJob} onClose={() => setOpenTool(null)} onResult={(result) => void handleToolResult(result)} />
       )}
