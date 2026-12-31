@@ -18,8 +18,30 @@ class DiagnosticsTests(unittest.TestCase):
         with patch.dict(os.environ,{'PASSWORD':'ENVSECRET'}):value=self.report()
         text=json.dumps(value)
         for word in ('SECRETBEARER','SECRETPASS','SECRETTOKEN','SECRETSESSION','mail@example.org','/home/private','userdata/12345','ROMSECRET','SECRETCONFIG','ENVSECRET'):self.assertNotIn(word,text)
-        self.assertEqual(len(value['files']),2);self.assertLess(len(value['files'][0]['text']),bug_report.MAX_LOG+1)
+        self.assertEqual([x['name'] for x in value['files']],['game-launch.log','game-context.log','port-log-1.log']);self.assertLess(len(value['files'][0]['text']),bug_report.MAX_LOG+1)
         self.assertFalse(bug_report.collect(self.store,self.entry,include_logs=False)['files'])
+    def test_a_switch_report_says_how_the_game_ended_and_which_eden_ran_it(self):
+        from deck_library import runtime
+        entry=Entry('Party',['/bin/true'],platform='Switch',source=str(self.root/'party.nsp'));log=self.root/'eden_log.txt'
+        log.write_text('[ 0.9] Frontend <Info> x: MainWindow: Eden Version: Eden | v0.2.1\n[ 1.0] Frontend <Info> x: SetFirmwareVersion: Installed firmware: 21.1.0\nM- Debugging.serial_unit: 3705326405\nMC Renderer.gpu_accuracy: Low\n-C Core.use_multi_core: true\n-- Renderer.bg_red: 0\n'+'[ 2.0] Service <Info> noise\n'*9000+'[ 9.0] Render.Vulkan <Critical> x: Device lost\n')
+        (self.store.root/'logs').mkdir();runtime.atomic_json(runtime.status_path(entry.id,self.store),{'exit':-11,'seconds':312.0,'at':1,'crashed':True})
+        with patch.object(runtime,'eden_log',return_value=log):value=bug_report.collect(self.store,entry)
+        text=next(x['text'] for x in value['files'] if x['name']=='game-context.log')
+        for part in ('exit -11; 312.0 s; stopped by itself: yes','v0.2.1','Installed firmware: 21.1.0','gpu_accuracy: Low','use_multi_core: true','Device lost'):self.assertIn(part,text)
+        for part in ('serial_unit','bg_red','noise'):self.assertNotIn(part,text)
+    def test_closing_a_game_is_not_a_crash(self):
+        from deck_library.runtime import crashed
+        self.assertFalse(any(map(crashed,(0,-2,-15,-9,130,143,137))));self.assertTrue(all(map(crashed,(1,-11,-6,-7,139,134))))
+    def test_an_emulator_that_fails_is_noticed_even_when_its_launcher_ends_well(self):
+        from deck_library import runtime
+        def end(text):
+            script=self.root/'emu.sh';script.write_text('#!/bin/sh\necho "'+text+'"\nexit 0\n');script.chmod(0o755);entry=Entry('Emu',[str(script)],source=str(script))
+            self.assertEqual(runtime.launch(entry,self.store,notify=False),0);return entry
+        for text in ('Unhandled SIGSEGV at rip 0x00007f45','Debug.Emulated <Critical> Emulated program broke execution! reason=0x0','Render.Vulkan <Critical> Device loss occurred!'):self.assertTrue(runtime.last_run(end(text),self.store)['crashed'],text)
+        entry=end('Shutting down');self.assertFalse(runtime.last_run(entry,self.store)['crashed'])
+        with patch.object(runtime,'system_crash',return_value=True):self.assertTrue(runtime.checked_run(entry,self.store)['crashed'])
+        entry=end('Shutting down');status=runtime.status_path(entry.id,self.store);runtime.atomic_json(status,{**json.loads(status.read_text()),'at':time.time()-500})
+        with patch.object(runtime,'system_crash',return_value=False) as asked:runtime.checked_run(entry,self.store);runtime.checked_run(entry,self.store);asked.assert_called_once()
     def test_export_is_private_valid_json_and_issue_draft_omits_raw_logs(self):
         report=self.report();report['description']='Open /home/alice/game then mail alice@example.org';report['files']=[{'name':'game.log','text':'token="SECRET"'}]
         path=bug_report.export(report,self.root/'report.zip');self.assertEqual(path.stat().st_mode&0o777,0o600)

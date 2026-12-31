@@ -24,6 +24,31 @@ def tail(path,limit=MAX_LOG):
     with path.open('rb') as stream:
         stream.seek(0,2);stream.seek(max(0,stream.tell()-limit));return stream.read(limit).decode('utf-8','replace')
 
+EDEN_FACTS=re.compile(r'Eden Version|Host (?:CPU|OS|RAM|Swap)|Installed firmware|PatchRomFS|PatchExeFS|Game Specific configuration|Vulkan.*(?:driver|device)|<Critical>|<Error>',re.I)
+EDEN_SETTING=re.compile(r'^[M-][C-] (?:Core|Cpu|Renderer|System)\.')
+
+def emulator_facts(entry,store):
+    """What the end of a log does not say: how the game ended and the emulator's version, firmware and changed settings."""
+    from .runtime import eden_log,last_run
+    lines=[];run=last_run(entry,store)
+    if run:lines.append(f"Last launch: exit {run.get('exit')}; {run.get('seconds')} s; stopped by itself: {'yes' if run.get('crashed') else 'no'}")
+    lines.append(f'Platform: {entry.platform}; mods: {entry.mods}')
+    try:lines.append('Profile: '+str(json.loads((store.root/'applied-presets'/(entry.id+'.json')).read_text()).get('preset') or ''))
+    except (OSError,ValueError,AttributeError):pass
+    if entry.platform=='Switch':
+        source=eden_log(store)
+        if source.is_file() and not source.is_symlink():
+            lines.append('Eden log from '+datetime.datetime.fromtimestamp(source.stat().st_mtime).isoformat(timespec='seconds'))
+            facts=[];errors=[]
+            with source.open(errors='replace') as stream:
+                for line in stream:
+                    line=line.rstrip()[:240]
+                    if EDEN_SETTING.match(line):
+                        if line[:2]!='--':facts.append(line)
+                    elif EDEN_FACTS.search(line):(errors if '<Critical>' in line or '<Error>' in line else facts).append(line)
+            lines+=list(dict.fromkeys(facts))[:90]+errors[-25:]
+    return '\n'.join(lines)[:MAX_LOG]
+
 def collect(store=None,entry=None,include_logs=True):
     store=store or Store();files=[]
     candidates=[('steam-worker.log',store.root/'worker.log')]
@@ -38,6 +63,11 @@ def collect(store=None,entry=None,include_logs=True):
         try:
             if path.is_file() and not path.is_symlink():files.append({'name':name,'text':redact(tail(path))})
         except OSError:pass
+    if entry and include_logs:
+        # Right after the launch log: only five logs fit in a report.
+        try:files.insert(sum(item['name'] in ('steam-worker.log','game-launch.log') for item in files),{'name':'game-context.log','text':redact(emulator_facts(entry,store))})
+        except (OSError,ValueError):pass
+        del files[5:]
     return {'schema_version':1,'version':__version__,'title':'','description':'','system':{'system':platform.system(),'kernel':platform.release(),'architecture':platform.machine(),'mode':'gaming' if os.environ.get('SteamAppId') or os.environ.get('SteamGameId') else 'desktop'},'game':entry.name if entry else '', 'files':files}
 
 def for_job(job,records=None):

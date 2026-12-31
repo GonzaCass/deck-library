@@ -70,6 +70,13 @@ class CommunityPageTests(unittest.TestCase):
         identifier=self.player.send_report()['id'];self.assertTrue(identifier)
         self.sign_in(self.owner,'Owner');row=self.owner.overview()['inbox'][0];self.assertEqual(row['category'],'report')
         self.assertIn('No abre',json.dumps(json.loads(self.owner.diagnostic(row['id'])['content']),ensure_ascii=False))
+    def test_a_crash_is_offered_until_its_report_is_sent(self):
+        from deck_library import runtime
+        entry=Entry('Party',['/bin/false']);store=self.player.store;store.save([entry]);self.assertEqual(runtime.launch(entry,store,notify=False),1)
+        self.assertTrue(runtime.last_run(entry,store)['crashed'])
+        self.player.prepare_report({'title':'Party: se cierra','description':'Al entrar al tablero','game':entry.id,'logs':True});identifier=self.player.send_report()['id']
+        self.assertEqual(runtime.last_run(entry,store)['reported'],identifier)
+        runtime.launch(Entry('Party',['/bin/true'],id=entry.id),store,notify=False);self.assertFalse(runtime.last_run(entry,store)['crashed'])
     def test_a_failed_task_reaches_the_inbox_with_its_log(self):
         from deck_library import bug_report
         job={'repository':'someone/port','name':'Celeste','status':'error','kind':'update','message':'No se pudo preparar.','reason':'exit 1 at /home/persona/ports','tag':'v2','from_tag':'v1','log':[[3,'Preparando el juego'],[70,'exit 1']]}

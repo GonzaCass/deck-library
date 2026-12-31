@@ -1009,9 +1009,12 @@ class BridgeState:
         diagnostics.append({'ok': True, 'text': f'Adaptador de ajustes: {adapter}'})
         diagnostics.append({'ok': bool((entry.metadata or {}).get('steam_appid')), 'text': 'En Steam' if (entry.metadata or {}).get('steam_appid') else 'Aún no agregado a Steam'})
 
+        from .runtime import checked_run
+        run = checked_run(entry, self.store)
         return {
             'id': entry.id,
             'name': entry.name,
+            'last_crash': {'seconds': int(run.get('seconds') or 0), 'at': run.get('at') or 0, 'reported': str(run.get('reported') or '')} if run.get('crashed') else None,
             'adapter': adapter,
             'source': src,
             'cwd': getattr(entry, 'cwd', '') or '',

@@ -10,7 +10,7 @@ import shutil
 from .models import atomic_json
 from .ui_tools import (accounts, action, choice, done, field, heading, in_steam, info, link, open_program, pick_file, queued, raw, row, rows,
                        tool)
-from .ui_tools_app import Originals, shortcut_entry, shortcut_fields
+from .ui_tools_app import EdenVersion, Originals, _eden, shortcut_entry, shortcut_fields
 
 PLAY, STEAM, SETTINGS, COMMUNITY, FILES, REPAIR = 'Abrir y ajustar', 'Steam', 'Ajustes del juego', 'Perfiles de la comunidad', 'Archivos', 'Reparar'
 
@@ -466,6 +466,10 @@ class Content:
             raise ValueError('Es el juego completo, no una actualización ni un DLC.')
         install_nsp(path, c.eden, progress)
         return done('Contenido instalado en Eden.')
+
+
+tool('eden-version-game', 'game', REPAIR, 'Versión de Eden', 'Elegir con qué versión se abren los juegos de Switch.',
+     when=lambda c: c.entry.kind == 'emulated' and c.entry.platform == 'Switch' and _eden(c))(EdenVersion)
 
 
 def _linked(c):

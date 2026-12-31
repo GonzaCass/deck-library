@@ -31,6 +31,7 @@ import {
   Settings,
   Sparkles,
   Star,
+  Bug,
   TriangleAlert,
   Volume2,
   VolumeX,
@@ -46,6 +47,7 @@ import {
   type CatalogPort,
   type CoverCandidate,
   type EcosystemSummary,
+  type GameCrash,
   type GameDetailData,
   type GameItem,
   type GamePreset,
@@ -175,7 +177,7 @@ export default function App() {
   );
   const [toast, setToast] = useState<string>('');
   const [requests, setRequests] = useState<CommunityOverview | null>(null);
-  const [requestStart, setRequestStart] = useState<{ game: GameItem | null; view?: 'new' | 'report'; key: number }>({ game: null, key: 0 });
+  const [requestStart, setRequestStart] = useState<{ game: GameItem | null; view?: 'new' | 'report'; crash?: GameCrash; key: number }>({ game: null, key: 0 });
   const [openTool, setOpenTool] = useState<OpenTool | null>(null);
   const [toolVersion, setToolVersion] = useState(0);
   /** The task whose window is open. */
@@ -635,6 +637,20 @@ export default function App() {
     };
   }, [selectedGameId]);
 
+  // Back from the game: find out how it ended, so a crash can be reported from its page.
+  useEffect(() => {
+    if (!selectedGameId) return;
+    const check = async () => {
+      if (document.hidden) return;
+      const fresh = await fetchGameDetail(selectedGameId);
+      if (fresh) setDetail((prev) => (prev?.id === fresh.id ? fresh : prev));
+    };
+    const onReturn = () => void check();
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => { window.removeEventListener('focus', onReturn); document.removeEventListener('visibilitychange', onReturn); };
+  }, [selectedGameId]);
+
   useEffect(() => {
     if (tab !== 'tools') return;
     let active = true;
@@ -765,8 +781,8 @@ export default function App() {
       if (port) setSelectedPort(port);
     }
   }, [showToast]);
-  const askFor = useCallback((view: 'new' | 'report', game: GameItem | null) => {
-    setRequestStart((prev) => ({ game, view, key: prev.key + 1 }));
+  const askFor = useCallback((view: 'new' | 'report', game: GameItem | null, crash?: GameCrash) => {
+    setRequestStart((prev) => ({ game, view, crash, key: prev.key + 1 }));
     setSelectedPort(null);
     switchTab('requests');
   }, [switchTab]);
@@ -1244,6 +1260,17 @@ export default function App() {
               </div>
             )}
 
+            {detail?.last_crash && (
+              <div className="port-job error" role="status">
+                <TriangleAlert size={18} />
+                <span>{detail.last_crash.reported
+                  ? `${L('El juego se cerró con un error. Reporte enviado', 'The game closed with an error. Report sent')}: ${detail.last_crash.reported}.`
+                  : L('La última vez el juego se cerró con un error.', 'The last time, the game closed with an error.')}</span>
+                {!detail.last_crash.reported && <button type="button" className="btn-tactile" onClick={() => askFor('report', selectedGame, detail.last_crash ?? undefined)}><Bug size={16} /> {L('Reportar el error', 'Report the error')}</button>}
+                {selectedGame.platform === 'Switch' && <button type="button" className="btn-tactile" onClick={() => openToolFor({ id: 'eden-version-game', target: selectedGame.id })}>{L('Cambiar la versión de Eden', 'Change the Eden version')}</button>}
+              </div>
+            )}
+
             <div className="profiles-section">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
                 <h3 style={{ margin: 0 }}>{t.performanceProfile}</h3>
@@ -1524,7 +1551,7 @@ export default function App() {
             showToast={showToast}
           />
         ) : tab === 'requests' ? (
-          <RequestsSection key={requestStart.key} overview={requests} reload={loadRequests} library={state.library} start={requestStart.game} startView={requestStart.view} notify={showToast} />
+          <RequestsSection key={requestStart.key} overview={requests} reload={loadRequests} library={state.library} start={requestStart.game} startView={requestStart.view} crash={requestStart.crash} notify={showToast} />
         ) : tab === 'tools' ? (
           <section className="page-enter" key="tools">
             <ToolList scope="app" version={toolVersion} onOpen={openToolFor} />

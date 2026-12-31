@@ -25,5 +25,9 @@
   "No hay versiones publicadas que se puedan instalar en la Deck.": "There are no published versions that can be installed on the Deck.",
   "Este port solo publica su última versión.": "This port only publishes its latest version.",
   "Descargando la versión elegida…": "Downloading the chosen version…",
-  "No se pudo preparar la versión elegida. Se volvió a la que estaba instalada.": "The chosen version could not be prepared. The one that was installed is back."
+  "No se pudo preparar la versión elegida. Se volvió a la que estaba instalada.": "The chosen version could not be prepared. The one that was installed is back.",
+ "Eden log from ":"Eden log from ",
+ "Last launch: exit {}; {} s; stopped by itself: {}":"Last launch: exit {}; {} s; stopped by itself: {}",
+ "Platform: {}; mods: {}":"Platform: {}; mods: {}",
+ "Profile: ":"Profile: "
 }

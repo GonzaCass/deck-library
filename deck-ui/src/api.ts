@@ -272,6 +272,15 @@ export interface GameDetailData {
   presets: GamePreset[];
   diagnostics: Array<{ ok: boolean; text: string }>;
   native_ports?: NativePort[];
+  /** The last launch ended by itself with an error. Closing the game does not count. */
+  last_crash?: GameCrash | null;
+}
+
+export interface GameCrash {
+  seconds: number;
+  at: number;
+  /** The number of the report already sent for it. */
+  reported: string;
 }
 
 /** A port of the same game and console as an emulated entry. */

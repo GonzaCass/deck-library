@@ -14,6 +14,7 @@ from . import bug_report, i18n
 from .auth_policy import account_uri
 from .community import Client
 from .installations import settings
+from .models import atomic_json
 
 PLATFORMS = ('Switch', 'Switch 2', 'PlayStation', 'Xbox', 'Wii / Wii U', 'PC (Windows)', 'Otra')
 CATEGORIES = {'report': 'Reporte de problema', 'port': 'Port', 'emulated': 'Juego emulado', 'native': 'Juego nativo', 'minecraft': 'Instancia de Minecraft'}
@@ -30,6 +31,7 @@ class Community:
         self.login: dict = {}
         self.admin: tuple[str, bool] = ('', False)
         self.report: dict | None = None
+        self.report_game = None
 
     def client(self) -> Client:
         return Client(self.store, settings(self.store).get('community_url', SERVER))
@@ -166,14 +168,23 @@ class Community:
         value = bug_report.sanitize(value)
         bug_report.validate_report(value)
         self.report = value
+        self.report_game = entry
         return {'content': json.dumps(value, ensure_ascii=False, indent=2), 'github': bug_report.issue_url(value)}
 
     def send_report(self) -> dict:
         if not self.report:
             raise ValueError('Preparar y revisar el reporte antes de enviarlo.')
         result = self.send(self.report)
+        self._mark_reported(result['id'])
         self.report = None
         return result
+
+    def _mark_reported(self, identifier: str) -> None:
+        """The game page stops offering to report a crash that was already sent."""
+        from . import runtime
+        run = runtime.last_run(self.report_game, self.store) if self.report_game else {}
+        if run.get('crashed'):
+            atomic_json(runtime.status_path(self.report_game.id, self.store), {**run, 'reported': identifier})
 
     def send(self, value: dict) -> dict:
         """Send one report to the project's private inbox. It needs no account."""

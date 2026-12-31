@@ -84,6 +84,56 @@ def prepare_eden_profile(entry,store,env):
     env['XDG_DATA_HOME']=str(paths['data'].parent)
     return env
 
+# Steam's «Exit game» and a manual close end the game with these signals; they are not failures.
+CLOSED=(signal.SIGINT,signal.SIGTERM,signal.SIGKILL,signal.SIGHUP)
+
+def crashed(code):
+    """Whether an exit code means that the game stopped by itself with an error."""
+    return bool(code) and code not in {value for s in CLOSED for value in (-int(s),128+int(s))}
+
+# What an emulator writes when it fails. Eden's AppImage ends with code 0 even then, and Eden can stay open after its game stopped.
+FAILURE=re.compile(r'Unhandled SIG(?:SEGV|BUS) at|Emulated program broke execution|Device loss occurred')
+
+def failure_logged(log):
+    try:
+        with log.open('rb') as stream:
+            stream.seek(0,2);stream.seek(max(0,stream.tell()-400000));return bool(FAILURE.search(stream.read().decode('utf-8','replace')))
+    except OSError:return False
+
+def system_crash(entry,run):
+    """Whether the system recorded a crash of this program while it ran. The record can arrive a minute after the program ended."""
+    if not shutil.which('coredumpctl'):return False
+    names={pathlib.Path(entry.command[0]).stem.casefold()}|({'eden'} if entry.platform=='Switch' else set());end=float(run['at'])
+    try:
+        answer=subprocess.run(['coredumpctl','list','--no-pager','--json=short','--since',f"@{int(end-float(run.get('seconds') or 0))}",'--until',f'@{int(end+120)}'],env=clean_environment(),capture_output=True,text=True,timeout=6)
+        rows=json.loads(answer.stdout or '[]')
+        return any(pathlib.Path(str(row.get('exe') or '')).name.casefold() in names for row in rows if isinstance(row,dict))
+    except (OSError,ValueError,subprocess.TimeoutExpired):return False
+
+def status_path(identifier,store):return store.root/'logs'/(identifier+'.status.json')
+
+def last_run(entry,store):
+    """How the last launch from Deck Library ended, or nothing when it is not known."""
+    try:value=json.loads(status_path(entry.id,store).read_text())
+    except (OSError,ValueError):return {}
+    return value if isinstance(value,dict) else {}
+
+def checked_run(entry,store):
+    """The last run, asking the system once about a crash that left no other trace."""
+    run=last_run(entry,store)
+    if not run.get('at') or run.get('crashed') or run.get('checked') or run.get('exit')!=0:return run
+    found=system_crash(entry,run)
+    if found or time.time()>float(run['at'])+120:
+        run={**run,'crashed':found,'checked':True}
+        try:atomic_json(status_path(entry.id,store),run)
+        except OSError:pass
+    return run
+
+def eden_log(store):
+    from .content import eden_paths
+    from .installations import settings
+    return eden_paths(config_dir=settings(store).get('eden_config') or None)['data']/'log/eden_log.txt'
+
 def show_error(message,store=None,entry=None):
     print(message,file=sys.stderr)
     value={'message':str(message),'time':time.time()}
@@ -113,7 +163,7 @@ def launch(entry,store=None,notify=True):
         if notify:show_error('No se pudo preparar '+entry.name+'.\n'+str(error),store,entry)
         return 1
     folder=store.root/'logs'; folder.mkdir(parents=True,exist_ok=True,mode=0o700)
-    log=folder/(entry.id+'.log'); start=time.monotonic()
+    log=folder/(entry.id+'.log'); start=time.monotonic(); started=time.time()
     # Steam may inherit an unusually low fd limit. Flatpak/graphics extension setup uses many fds.
     soft,hard=resource.getrlimit(resource.RLIMIT_NOFILE)
     if soft<min(hard,8192):resource.setrlimit(resource.RLIMIT_NOFILE,(min(hard,8192),hard))
@@ -154,10 +204,10 @@ def launch(entry,store=None,notify=True):
         output.write(f'\nExit: {code}; elapsed: {time.monotonic()-start:.1f}s\n')
     # Eden has its own log; retain it privately so loading failures are diagnosable.
     if entry.platform=='Switch':
-        source=pathlib.Path.home()/'.local/share/eden/log/eden_log.txt'
-        if source.exists():
+        source=eden_log(store)
+        if source.is_file() and source.stat().st_mtime>=started-2:
             with log.open('a') as output:output.write('\n--- Eden ---\n'+source.read_text(errors='replace')[-24000:])
-    atomic_json(folder/(entry.id+'.status.json'),{'exit':code,'seconds':round(time.monotonic()-start,1)})
+    atomic_json(status_path(entry.id,store),{'exit':code,'seconds':round(time.monotonic()-start,1),'at':time.time(),'crashed':failure_logged(log) or crashed(code) and not stop_requested})
     if code and notify and not stop_requested:
         issues,details=diagnostics(entry,store)
         show_error(entry.name+' terminó con error '+str(code)+'.\n\n'+('\n'.join(issues) or details[-2200:])+'\n\nRegistro local: '+str(log),store,entry)

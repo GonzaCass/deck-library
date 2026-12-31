@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bug, ExternalLink, Inbox, LogOut, MessageSquarePlus, RefreshCw, TriangleAlert, UserRound, X } from 'lucide-react';
-import { type CommunityOverview, type GameItem, type RequestRow, community, fetchCommunity, openExternal } from './api';
+import { type CommunityOverview, type GameCrash, type GameItem, type RequestRow, community, fetchCommunity, openExternal } from './api';
 import { sound } from './audio';
 import { focusFirst } from './focus';
 import { L } from './i18n';
@@ -174,9 +174,10 @@ function InboxView({ overview, reload, notify }: { overview: CommunityOverview; 
 }
 
 /** Report a problem: write it, read exactly what would be sent, and only then send it. */
-function ReportProblem({ library, start, onSent, notify }: { library: GameItem[]; start?: GameItem | null; onSent: () => void; notify: Notify }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+function ReportProblem({ library, start, crash, onSent, notify }: { library: GameItem[]; start?: GameItem | null; crash?: GameCrash; onSent: () => void; notify: Notify }) {
+  // After a crash the report is already written; the person only adds what they were doing.
+  const [title, setTitle] = useState(crash && start ? `${start.name}: ${L('se cierra con un error', 'closes with an error')}`.slice(0, 180) : '');
+  const [description, setDescription] = useState(crash ? L(`El juego se cerró solo a los ${crash.seconds} segundos de abrirlo.`, `The game closed by itself ${crash.seconds} seconds after opening it.`) : '');
   const [game, setGame] = useState(start?.id ?? '');
   const [logs, setLogs] = useState(true);
   const [preview, setPreview] = useState<{ content: string; github: string } | null>(null);
@@ -197,6 +198,7 @@ function ReportProblem({ library, start, onSent, notify }: { library: GameItem[]
         <select id="report-game" className="tool-input" value={game} onChange={(e) => { setGame(e.target.value); setPreview(null); }}><option value="">{L('Ninguno: es un problema de Deck Library', 'None: it is a Deck Library problem')}</option>{library.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
       <label className="request-check"><input type="checkbox" checked={logs} onChange={() => { setLogs(!logs); setPreview(null); }} /> {L('Incluir los registros técnicos', 'Include technical logs')}</label>
       <p className="tool-info">{L('Se ocultan rutas personales, correos y claves conocidas. No se envían juegos ni partidas.', 'Personal paths, emails and known keys are hidden. Games and saves are not sent.')}</p>
+      {game && logs && <p className="tool-info">{L('Los registros son de la última vez que se abrió el juego. Si se cierra solo, repetir el error y enviar el reporte antes de abrir otro.', 'The logs are from the last time the game was opened. If it closes by itself, repeat the error and send the report before opening another game.')}</p>}
       {error && <div className="port-job error" role="alert"><TriangleAlert size={16} /><span>{error}</span></div>}
       {!preview ? <button type="submit" className="btn-tactile btn-accent-glow btn-big" disabled={busy}>{L('Revisar antes de enviar', 'Review before sending')}</button> : (
         <>
@@ -256,8 +258,8 @@ function LoginDialog({ onDone, onClose }: { onDone: () => void; onClose: () => v
   );
 }
 
-export function RequestsSection({ overview, reload, library, start, startView, notify }: {
-  overview: CommunityOverview | null; reload: () => Promise<void>; library: GameItem[]; start?: GameItem | null; startView?: 'new' | 'report'; notify: Notify;
+export function RequestsSection({ overview, reload, library, start, startView, crash, notify }: {
+  overview: CommunityOverview | null; reload: () => Promise<void>; library: GameItem[]; start?: GameItem | null; startView?: 'new' | 'report'; crash?: GameCrash; notify: Notify;
 }) {
   const [view, setView] = useState<View>(startView ?? 'new');
   const [login, setLogin] = useState(false);
@@ -300,7 +302,7 @@ export function RequestsSection({ overview, reload, library, start, startView, n
       {view === 'new' ? <NewRequest overview={overview} start={start} onSent={() => void reload()} onLogin={() => setLogin(true)} />
         : view === 'mine' ? <MyRequests overview={overview} onNew={() => setView('new')} onLogin={() => setLogin(true)} />
         : view === 'inbox' ? <InboxView overview={overview} reload={reload} notify={notify} />
-        : <ReportProblem library={library} start={start} onSent={() => void reload()} notify={notify} />}
+        : <ReportProblem library={library} start={start} crash={crash} onSent={() => void reload()} notify={notify} />}
       {login && <LoginDialog onClose={() => setLogin(false)} onDone={() => { setLogin(false); chosen.current = false; void reload(); notify(L('Sesión iniciada', 'Signed in')); }} />}
     </section>
   );

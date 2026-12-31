@@ -489,6 +489,45 @@ class AppUpdate:
 
 
 
+class EdenVersion:
+    """The same page from Tools and from a Switch game."""
+    def form(c):
+        from . import eden_versions
+        value = eden_versions.overview(c.store, c.entries, c.eden)
+        listed = []
+        for v in value['versions']:
+            title = {'nightly': 'Versión de prueba', 'stable': 'Eden ' + v['name'].lstrip('v')}.get(v['kind'], 'La versión que estaba instalada')
+            note = ' · '.join(x for x in ('/'.join(reversed(v['date'].split('-'))), v['name'] if v['kind'] == 'nightly' else '') if x)
+            actions = [] if v['active'] else [action('use:' + v['id'], 'Usar esta' if v['kept'] else 'Descargar y usar', 'play', job=True)]
+            if v['kept'] and not v['active']:
+                actions.append(action('remove:' + v['id'], 'Borrar', confirm='Se borra esta copia de Eden. Los juegos y las partidas no se tocan.'))
+            listed.append(row(title, note, 'En uso' if v['active'] else 'Guardada' if v['kept'] else '', actions, True if v['active'] else None))
+        known = eden_versions.advice(c.entry, next(v['name'] for v in value['versions'] if v['active']))
+        return {'fields': ([info(known, 'warn')] if known else [])
+                + [info('La versión anterior queda guardada para poder volver. Antes de cada cambio se respaldan los ajustes y las partidas. La versión de prueba trae los últimos arreglos y puede tener errores nuevos.')]
+                + ([info('No se pudo consultar a Eden. Se muestran solo las versiones guardadas.', 'warn')] if value['offline'] else []) + [rows(listed)]}
+
+    def run(c, name, progress, cancel):
+        from . import eden_versions
+        verb, _, ident = name.partition(':')
+        if verb == 'remove':
+            eden_versions.remove(c.store, ident, c.entries, c.eden)
+            return done('Versión borrada.')
+        if verb != 'use':
+            raise ValueError('Acción no válida.')
+        report = percent(progress, 'Descargando')
+        eden_versions.use(c.store, ident, c.entries, c.eden, progress, cancel, lambda ready, total: report({'done': ready, 'total': total}))
+        return done('Versión de Eden cambiada.')
+
+
+def _eden(c):
+    from . import eden_versions
+    return eden_versions.active(c.entries) is not None
+
+
+tool('eden-version', 'app', APP, 'Versión de Eden', 'Elegir con qué versión se abren los juegos de Switch.', when=_eden)(EdenVersion)
+
+
 def _wii(c):
     from . import wiiupdate
     return wiiupdate.installations(c.prefs)
