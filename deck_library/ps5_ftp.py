@@ -113,6 +113,14 @@ class Console:
             self.ftp.sock.settimeout(3)
             self.ftp.getresp()
             raise
+        except Exception:
+            # Stopped from here: let the console close the file, so that it does not come back after it is removed.
+            try:
+                self.ftp.sock.settimeout(3)
+                self.ftp.getresp()
+            except (OSError, EOFError, ftplib.Error):
+                pass
+            raise
 
     def make_folders(self, folder):
         current = '/data'

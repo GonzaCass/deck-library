@@ -21,7 +21,7 @@ class GameSections(unittest.TestCase):
         self.addCleanup(i18n.set_language, before)
         i18n.set_language('en')
         same = {t for tool in ui_tools.TOOLS.values() for t in (tool.group, tool.label, tool.text) if t and i18n.translate(t) == t}
-        self.assertEqual(same - {'Steam', 'Deck Library'}, set())
+        self.assertEqual(same - {'Steam', 'Deck Library', 'PS5'}, set())
 
 
 if __name__ == '__main__':
