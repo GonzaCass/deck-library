@@ -700,13 +700,14 @@ export interface ToolAction { id: string; label: string; tone?: string; job?: bo
 export interface ToolCard { id: string; scope: string; group: string; label: string; text: string; tone: string }
 export interface ToolField {
   type: string; key?: string; label?: string; value?: FormValue; hint?: string; text?: string; tone?: string; content?: string; copy?: boolean; url?: string;
-  options?: Array<{ id: string; label: string; note?: string }>; refresh?: boolean; extensions?: string[]; min?: number; max?: number; step?: number | 'any';
-  rows?: Array<{ title: string; note: string; detail: string; ok: boolean | null; actions: ToolAction[] }>;
+  options?: Array<{ id: string; label: string; note?: string; icon?: string }>; refresh?: boolean; extensions?: string[]; min?: number; max?: number; step?: number | 'any';
+  rows?: Array<{ title: string; note: string; detail: string; ok: boolean | null; icon?: string | null; actions: ToolAction[] }>;
   images?: Array<{ id: string; thumb: string; label: string }>;
 }
 export interface ToolForm extends ToolCard { target: string; intro: string; fields: ToolField[]; actions: ToolAction[] }
 export interface ToolResult {
   job: PortJob | null; message: string; close?: boolean; gone?: boolean; open_game?: string; open_port?: string; values?: Record<string, FormValue>;
+  sites?: Array<{ port: number; name: string; url: string }>;
 }
 export function fetchTools(scope: string, id = '') {
   return request<{ tools: ToolCard[] }>(`/api/tools?${new URLSearchParams({ scope, id }).toString()}`);

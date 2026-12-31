@@ -14,7 +14,7 @@ from .installations import save_settings, settings
 from .models import Entry
 
 TOOLS: dict[str, 'Tool'] = {}
-SCOPES = ('app', 'game', 'port')
+SCOPES = ('app', 'game', 'port', 'ps5')
 
 
 class Tool:
@@ -111,7 +111,7 @@ def info(text, tone=''): return {'type': 'info', 'text': str(text), 'tone': tone
 def heading(text): return {'type': 'heading', 'text': text}
 def raw(content, label=''): return {'type': 'raw', 'label': label, 'content': str(content)}
 def rows(items, empty=''): return {'type': 'rows', 'rows': items, 'text': empty}
-def row(title, note='', detail='', actions=(), ok=None): return {'title': title, 'note': note, 'detail': detail, 'actions': list(actions), 'ok': ok}
+def row(title, note='', detail='', actions=(), ok=None, icon=None): return {'title': title, 'note': note, 'detail': detail, 'actions': list(actions), 'ok': ok, 'icon': icon}  # icon: a file or an address; '' shows the initial
 def link(label, url, text=''): return {'type': 'link', 'label': label, 'url': url, 'text': text}
 
 
@@ -177,7 +177,7 @@ def queued(result) -> str:
 # --- the interface's entry points ----------------------------------------------------------------
 
 def available(state, scope, target='') -> list[dict]:
-    from . import ui_tools_app, ui_tools_game, ui_tools_port  # noqa: F401  (they register their tools)
+    from . import ui_tools_app, ui_tools_game, ui_tools_port, ui_tools_ps5  # noqa: F401  (they register their tools)
     if scope not in SCOPES:
         raise ValueError('Sección no válida.')
     if state.demo and scope == 'game':
@@ -196,7 +196,7 @@ def available(state, scope, target='') -> list[dict]:
 
 
 def _find(ident):
-    from . import ui_tools_app, ui_tools_game, ui_tools_port  # noqa: F401
+    from . import ui_tools_app, ui_tools_game, ui_tools_port, ui_tools_ps5  # noqa: F401
     if ident not in TOOLS:
         raise KeyError(ident)
     return TOOLS[ident]

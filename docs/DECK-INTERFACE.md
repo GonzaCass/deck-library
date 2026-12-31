@@ -16,7 +16,7 @@ La ventana se dibuja con la placa de video. Si la interfaz no llega a mostrarse,
 
 ## 2.0.0 — Interfaz renovada
 
-El menú lateral reúne Inicio, Mis juegos, Conseguir ports, Actualizaciones, Pasar desde la PC, Solicitudes y Ajustes. SELECT lo pliega y deja solo los iconos; L1 y R1 cambian de sección. Emuladores, EmuDeck / ES-DE, BIOS y partidas y Herramientas están dentro de Ajustes.
+El menú lateral reúne Inicio, Mis juegos, Conseguir ports, Actualizaciones, PC, PS5, Solicitudes y Ajustes. SELECT lo pliega y deja solo los iconos; L1 y R1 cambian de sección. Emuladores, EmuDeck / ES-DE, BIOS y partidas y Herramientas están dentro de Ajustes.
 
 La ficha de cada juego muestra Jugar, el acceso de Steam, la carátula, la carpeta, los perfiles y las acciones de ese juego. La de cada port indica qué archivos pide, cuáles se encontraron y dónde va cada uno. **Solicitudes** permite pedir juegos y ports, leer respuestas y avisar de problemas.
 

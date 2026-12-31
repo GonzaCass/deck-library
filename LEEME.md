@@ -23,7 +23,8 @@
 
 - **Mis juegos:** juegos de EmuDeck, ports instalados e instancias de Prism Launcher, con carátulas y filtros por consola.
 - **Conseguir ports:** explorar, instalar y actualizar los proyectos compatibles. Cada port indica qué archivos necesita, dónde van y qué falta.
-- **Pasar desde la PC:** recibir juegos y partidas por la red de casa con [Deckstop para Windows](docs/DECKSTOP.md).
+- **PC:** recibir juegos y partidas por la red de casa con [Deckstop para Windows](docs/DECKSTOP.md).
+- **PS5:** pasar los juegos, BIOS, claves y firmware propios [directo a una PS5](docs/PS5.md#español) con emuladores o ports homebrew, e instalar o actualizar sus homebrews.
 - **Solicitudes:** pedir un juego o un port y avisar de problemas desde la app.
 - **Ficha del juego:** perfiles, carátulas, acceso de Steam, mando, archivos y reparaciones de cada juego. [Compatibilidad de Windows](docs/COMPATIBILITY.md).
 - **Herramientas:** extraer ISO y NUP, convertir XCI o NSP, encontrar duplicados y administrar carpetas y accesos de Steam.
@@ -38,6 +39,10 @@
 ![Conseguir ports](assets/screenshots/es/ports.png)
 
 ![Ficha del juego](assets/screenshots/es/game.png)
+
+![Pasar juegos a una PS5](assets/screenshots/es/ps5-games.png)
+
+![Instalar homebrews en una PS5](assets/screenshots/es/ps5-install.png)
 
 ![Solicitudes](assets/screenshots/es/requests.png)
 

@@ -13,6 +13,7 @@
 | Profile format and importing/exporting settings / Formato e importación de ajustes | [Presets](PRESETS.md) |
 | Sharing profiles / Compartir perfiles | [Community profiles](COMMUNITY-PRESETS.md) |
 | Games and saves from the PC / Juegos y partidas desde la PC | [Deckstop](DECKSTOP.md) |
+| Games and files to a PS5 / Juegos y archivos a una PS5 | [PS5](PS5.md) |
 | Icons and automatic artwork refresh / Iconos y renovación del arte | [Artwork](ARTWORK.md) |
 | Release history / Historial de versiones | [Changelog](CHANGELOG.md) |
 | What was tested / Qué se comprobó | [Validation](VALIDATION.md) |

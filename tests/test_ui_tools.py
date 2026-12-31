@@ -7,7 +7,7 @@ from deck_library.models import Entry,Store,atomic_json
 from deck_library.ui_bridge import BridgeState,_localized_form
 
 ROOT=pathlib.Path(__file__).resolve().parent.parent
-FIELD_TYPES={'info','heading','raw','rows','link','file','folder','select','text','secret','number','area','code','switch','checks','paths','images','hidden'}
+FIELD_TYPES={'info','heading','raw','rows','link','file','folder','select','pills','text','secret','number','area','code','switch','checks','paths','images','hidden'}
 
 class ToolTests(unittest.TestCase):
     def setUp(self):

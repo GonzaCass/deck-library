@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { startBridge, type Bridge } from './bridge';
 
-const SECTIONS = ['Inicio', 'Mis juegos', 'Conseguir ports', 'Actualizaciones', 'Pasar desde la PC', 'Solicitudes', 'Ajustes'];
+const SECTIONS = ['Inicio', 'Mis juegos', 'Conseguir ports', 'Actualizaciones', 'PC', 'PS5', 'Solicitudes', 'Ajustes'];
 const ADVANCED = ['Emuladores', 'EmuDeck / ES-DE', 'BIOS y partidas', 'Herramientas'];
 
 let bridge: Bridge;
@@ -175,7 +175,7 @@ test('English has no Spanish left in the main sections', async ({ page }) => {
   try {
     await page.goto(bridge.url);
     const side = page.getByRole('complementary', { name: 'Deck Library sections' }).locator('nav');
-    for (const name of ['Home', 'My games', 'Get ports', 'Updates', 'Send from PC', 'Requests', 'Settings']) {
+    for (const name of ['Home', 'My games', 'Get ports', 'Updates', 'PC', 'PS5', 'Requests', 'Settings']) {
       await side.getByRole('button', { name }).click();
       await page.waitForTimeout(400);
       const text = await page.locator('.deck-shell').innerText();
@@ -211,6 +211,36 @@ test('requests: what is missing is said before sending, and signing in is offere
   await expect(page.locator('.request-form')).toBeVisible();
   await expect(page.getByRole('button', { name: /Iniciar sesión/ }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /Recibidas/ })).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('the PS5 section is a page of its own and is used with the directions', async ({ page }) => {
+  await open(page);
+  await section(page, 'PS5');
+  const address = page.getByLabel('Dirección de la PS5');
+  await expect(address).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // A pad of its own: the arrow keys belong to the text while typing an address.
+  await page.evaluate(() => {
+    const pad = { connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
+    Object.assign(window, { pad });
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+  const press = async (index: number) => {
+    for (const pressed of [true, false]) {
+      await page.evaluate(([i, on]) => { (window as unknown as { pad: { buttons: { pressed: boolean }[] } }).pad.buttons[i as number].pressed = on as boolean; }, [index, pressed]);
+      await page.waitForTimeout(60);
+    }
+  };
+  await page.getByRole('button', { name: 'Juegos', exact: true }).focus();
+  await press(15);
+  await expect(page.getByRole('button', { name: 'BIOS, claves y firmware' })).toBeFocused();
+  await press(0);
+  await expect(page.getByRole('button', { name: 'BIOS, claves y firmware' })).toHaveAttribute('aria-pressed', 'true');
+  await press(13);
+  await expect(address).toBeFocused();
+  await press(13);
+  await expect(page.getByRole('button', { name: 'Buscar', exact: true })).toBeFocused();
   expect(problems).toEqual([]);
 });
 

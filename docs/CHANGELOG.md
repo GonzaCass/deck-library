@@ -4,6 +4,7 @@ Every release has its notes on [GitHub](https://github.com/GonzaCass/deck-librar
 
 | Version | Date | Title |
 | --- | --- | --- |
+| [2.6.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.6.0) | 2026-12-31 | Send games, BIOS files, Switch keys and firmware from the Deck to a PS5 on the same network, and install or update its homebrew |
 | [2.5.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.5.0) | 2026-12-31 | A simpler game page: play first, and everything else in six sections |
 | [2.4.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.4.0) | 2026-12-31 | Choose the Eden version that opens Switch games, and report a game that closes with an error from its page |
 | [2.3.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.3.0) | 2026-12-27 | Each port says before installing whether it can be installed on the Deck, offers what does work, and guides the ones each person has to build |

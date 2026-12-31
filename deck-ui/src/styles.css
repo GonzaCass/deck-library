@@ -2164,6 +2164,18 @@ h1.top-section-title { margin: 0; }
 .tool-cards small { color: var(--dim); font-size: 0.82rem; line-height: 1.4; }
 .tool-backdrop { z-index: 80; }
 .tool-dialog { gap: 14px; }
+.ps5-page { max-width: 860px; }
+.ps5-page .segment-btn { height: 40px; padding: 0 18px; }
+
+.ps5-sites { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.ps5-sites strong { margin-right: 4px; font-size: 0.88rem; }
+.ps5-sites button { min-height: 42px; }
+.ps5-sites small { color: var(--dim); }
+.tool-page > .port-job, .tool-page > .tool-ask { order: -1; }
+.tool-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.tool-pills button { min-height: 42px; }
+.tool-page .tool-checks { max-height: max(180px, calc(100vh - 590px)); }
+.tool-page { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
 .tool-intro { margin: -6px 0 0; color: var(--dim); font-size: 0.92rem; line-height: 1.5; }
 .tool-body { display: flex; flex-direction: column; gap: 16px; }
 .tool-heading { margin: 8px 0 -6px; font: 700 1rem/1.3 var(--font-display); }
@@ -2194,12 +2206,19 @@ textarea.tool-input { resize: vertical; }
 .tool-checks input, .request-check input { width: 21px; height: 21px; flex-shrink: 0; accent-color: #0891b2; }
 .tool-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tool-rows li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-solid); }
-.tool-rows li > div:first-child { display: flex; flex: 1 1 260px; flex-direction: column; gap: 3px; min-width: 0; }
-.tool-rows span { font-size: 0.86rem; }
+.tool-icon { display: grid; place-items: center; width: 52px; height: 52px; flex: none; position: relative; overflow: hidden; border-radius: 10px; background: rgba(148, 163, 184, 0.16); font-weight: 700; }
+.tool-icon.ready { background: none; color: transparent; }
+.tool-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.tool-icon.ready img { opacity: 1; }
+.tool-checks .tool-icon { width: 34px; height: 34px; flex: none; border-radius: 6px; }
+.tool-checks label { padding: 3px 0; }
+.tool-pills .tool-icon { width: 26px; height: 26px; border-radius: 6px; }
+.tool-rows li > .tool-row-text { display: flex; flex: 1 1 260px; flex-direction: column; gap: 3px; min-width: 0; }
+.tool-row-text span { font-size: 0.86rem; }
 .tool-rows small { color: var(--dim); font-size: 0.8rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .tool-link { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .tool-ask { padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(250, 204, 21, 0.4); background: rgba(250, 204, 21, 0.1); }
-.tool-ask p { margin: 0 0 12px; line-height: 1.5; }
+.tool-ask p { white-space: pre-line; margin: 0 0 12px; line-height: 1.5; }
 
 /* Requests */
 .requests-page { max-width: 1000px; }

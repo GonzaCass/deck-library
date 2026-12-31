@@ -2,18 +2,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, File, Folder, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import {
   type FormValue, type PortJob, type ToolAction, type ToolCard, type ToolField, type ToolForm, type ToolResult,
-  cancelPort, fetchTools, openExternal, openToolForm, runTool,
+  artPathSrc, cancelPort, fetchTools, openExternal, openToolForm, runTool,
 } from './api';
 import { sound } from './audio';
 import { focusFirst } from './focus';
 import { L } from './i18n';
 import { FilePicker } from './PortViews';
 
-export type ToolScope = 'app' | 'game' | 'port';
+export type ToolScope = 'app' | 'game' | 'port' | 'ps5';
 export type OpenTool = { id: string; target: string };
 
 function initialValues(form: ToolForm): Record<string, FormValue> {
   return Object.fromEntries(form.fields.filter((f) => f.key).map((f) => [f.key as string, f.value ?? '']));
+}
+
+/** A picture kept by the app or published on the web. The initial stays until it arrives, or when there is none. */
+function Picture({ icon, name }: { icon?: string | null; name: string }) {
+  const [ready, setReady] = useState('');
+  if (icon === undefined || icon === null) return null;
+  const src = icon.startsWith('https://') ? icon : artPathSrc(icon);
+  return <span className={`tool-icon ${src && ready === src ? 'ready' : ''}`} aria-hidden="true">{name.slice(0, 1).toUpperCase()}{src && <img src={src} alt="" loading="lazy" onLoad={() => setReady(src)} />}</span>;
 }
 
 /** One field of a tool. The backend describes it; this is the only place that knows how each kind looks. */
@@ -37,7 +45,8 @@ function Field({ field, value, set, pick, act, busy }: {
       <ul className="tool-rows">
         {field.rows.map((row, i) => (
           <li key={`${row.title}-${i}`}>
-            <div>
+            <Picture icon={row.icon} name={row.title} />
+            <div className="tool-row-text">
               <strong>{row.ok === true ? '✓ ' : row.ok === false ? '✗ ' : ''}{row.title}</strong>
               {row.note && <span>{row.note}</span>}
               {row.detail && <small>{row.detail}</small>}
@@ -74,7 +83,7 @@ function Field({ field, value, set, pick, act, busy }: {
           {field.options?.map((o) => (
             <label key={o.id}>
               <input type="checkbox" checked={chosen.has(o.id)} onChange={() => { if (chosen.has(o.id)) chosen.delete(o.id); else chosen.add(o.id); set([...chosen]); }} />
-              <span>{o.label}</span><small>{o.note}</small>
+              {field.options?.some((other) => other.icon) && <Picture icon={o.icon} name={o.label} />}<span>{o.label}</span><small>{o.note}</small>
             </label>
           ))}
         </fieldset>
@@ -101,6 +110,15 @@ function Field({ field, value, set, pick, act, busy }: {
           <code>{String(value) || L('Sin elegir', 'Not chosen')}</code>
           {Boolean(value) && <button type="button" className="console-picker-btn" aria-label={`${L('Quitar', 'Clear')} ${field.label}`} onClick={() => set('')}><X size={14} /></button>}
           <button type="button" className="btn-tactile" aria-label={`${L('Elegir', 'Choose')}: ${field.label}`} onClick={() => pick(field)}>{field.type === 'file' ? <File size={15} /> : <Folder size={15} />} {L('Elegir', 'Choose')}</button>
+        </div>
+        {hint}
+      </div>
+    );
+    case 'pills': return (
+      <div className="tool-field" role="group" aria-label={field.label}>
+        <strong className="tool-label">{field.label}</strong>
+        <div className="tool-pills">
+          {field.options?.map((o) => <button key={o.id} type="button" className={`console-picker-btn ${value === o.id ? 'active' : ''}`} aria-pressed={value === o.id} disabled={busy} onClick={() => { sound.confirmChime(); set(o.id, field.refresh); }}>{o.icon && <Picture icon={o.icon} name={o.label} />}{o.label}</button>)}
         </div>
         {hint}
       </div>
@@ -150,9 +168,9 @@ function ActionButton({ action, act, busy, first }: { action: ToolAction; act: (
   return <button type="button" className={`btn-tactile ${tone}`} data-first={first ? '' : undefined} disabled={busy || action.disabled} onClick={() => act(action)}>{action.label}</button>;
 }
 
-/** A tool on top of the current page: its fields, its actions and, when it takes a while, its progress. */
-export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
-  tool: OpenTool; jobs: Record<string, PortJob>; onClose: () => void; onResult: (result: ToolResult) => void; onJob: (job: PortJob) => void;
+/** A tool on top of the current page, or as part of it with `inline`: its fields, its actions and, when it takes a while, its progress. */
+export function ToolDialog({ tool, jobs, inline = false, onClose, onResult, onJob }: {
+  tool: OpenTool; inline?: boolean; jobs: Record<string, PortJob>; onClose: () => void; onResult: (result: ToolResult) => void; onJob: (job: PortJob) => void;
 }) {
   const [form, setForm] = useState<ToolForm | null>(null);
   const [values, setValues] = useState<Record<string, FormValue>>({});
@@ -173,7 +191,7 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
     setValues({ ...next, ...initialValues(res.data) });
     if (focus) window.setTimeout(() => focusFirst(box.current?.querySelector('.tool-body') ?? null), 0);
   }, [tool.id, tool.target]);
-  useEffect(() => { void load(undefined, true); }, [load]);
+  useEffect(() => { void load(undefined, !inline); }, [inline, load]);
   useEffect(() => {
     if (wasRunning.current && !running && job) {
       if (job.status === 'done') { setMessage(job.message); void load(); } else setError(job.message);
@@ -197,7 +215,7 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
     }
     onResult(res.data);
     if (res.data.close) { onClose(); return; }
-    setMessage(res.data.message);
+    if (!inline) setMessage(res.data.message); // on a page, the notice of the app is enough
     // Show the new state, keeping what the person had typed or opened.
     await load({ ...all, ...res.data.values });
   };
@@ -208,13 +226,8 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
     if (refresh) void load(next);
   };
 
-  return (
-    <div className="modal-backdrop tool-backdrop" onClick={onClose}>
-      <div className="modal-card tool-dialog" role="dialog" aria-modal="true" aria-label={form?.label ?? L('Herramienta', 'Tool')} ref={box} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2>{form?.label ?? L('Cargando…', 'Loading…')}</h2>
-          <button type="button" className="console-picker-btn" data-close onClick={onClose}><X size={14} /> {L('Cerrar', 'Close')}</button>
-        </div>
+  const content = (
+    <>
         {form?.intro && <p className="tool-intro">{form.intro}</p>}
         <div className="tool-body">
           {form?.fields.map((field, i) => (
@@ -239,15 +252,27 @@ export function ToolDialog({ tool, jobs, onClose, onResult, onJob }: {
         ) : Boolean(form?.actions.length) && (
           <div className="action-row tool-actions">{form?.actions.map((a, i) => <ActionButton key={a.id} action={a} act={act} busy={busy || running} first={i === 0 && !form.fields.some((f) => f.key)} />)}</div>
         )}
-      </div>
-      {picking && (
+    </>
+  );
+  const picker = picking && (
         <FilePicker extensions={picking.field.extensions ?? []} folder={picking.field.type !== 'file'} hidden title={picking.field.label} onClose={() => setPicking(null)}
           onPick={(path) => {
             const current = values[picking.field.key as string];
             set(picking.field, picking.append ? [...new Set([...(Array.isArray(current) ? current : []), path])] : path, picking.field.refresh);
             setPicking(null);
           }} />
-      )}
+  );
+  if (inline) return <div className="tool-page" ref={box}>{content}{picker}</div>;
+  return (
+    <div className="modal-backdrop tool-backdrop" onClick={onClose}>
+      <div className="modal-card tool-dialog" role="dialog" aria-modal="true" aria-label={form?.label ?? L('Herramienta', 'Tool')} ref={box} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>{form?.label ?? L('Cargando…', 'Loading…')}</h2>
+          <button type="button" className="console-picker-btn" data-close onClick={onClose}><X size={14} /> {L('Cerrar', 'Close')}</button>
+        </div>
+        {content}
+      </div>
+      {picker}
     </div>
   );
 }

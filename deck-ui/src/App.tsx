@@ -21,6 +21,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   MessageSquare,
+  Monitor,
   Play,
   RefreshCw,
   RotateCcw,
@@ -97,6 +98,7 @@ import {
   EmulatorsSection,
   formatBytes,
 } from './EcosystemViews';
+import { Ps5Section } from './Ps5View';
 import { SyncSection } from './SyncView';
 import { type DeckAction, useDeckControls } from './gamepad';
 import { focusContent, focusFirst, moveFocus } from './focus';
@@ -108,10 +110,10 @@ import { GameSections, SectionDialog, type SectionId, useGameTools } from './Gam
 import { type OpenTool, ToolDialog, ToolList } from './ToolViews';
 import { NativePortPanel, PortCard, PortPage, PortsSection, type PortTab } from './PortViews';
 
-type TabId = 'home' | 'library' | 'ports' | 'updates' | 'sync' | 'requests' | 'settings' | 'emulators' | 'emudeck' | 'bios' | 'tools';
+type TabId = 'home' | 'library' | 'ports' | 'updates' | 'sync' | 'ps5' | 'requests' | 'settings' | 'emulators' | 'emudeck' | 'bios' | 'tools';
 type LibraryKindFilter = 'all' | 'ports' | 'emulators' | 'favorites';
 /** The sections of the sidebar. The rest are advanced pages opened from Settings. */
-const TABS: TabId[] = ['home', 'library', 'ports', 'updates', 'sync', 'requests', 'settings'];
+const TABS: TabId[] = ['home', 'library', 'ports', 'updates', 'sync', 'ps5', 'requests', 'settings'];
 const ADVANCED: TabId[] = ['emulators', 'emudeck', 'bios', 'tools'];
 
 const EMPTY_STATE: AppState = {
@@ -557,6 +559,10 @@ export default function App() {
     setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: job }));
     if (job.status === 'running') setOpenJob(job.repository.toLowerCase());
   }, []);
+  const seeJob = useCallback((job: PortJob) => {
+    setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: { ...job, seen: true } }));
+    void markJobSeen(job.repository);
+  }, []);
   const hideJob = useCallback(() => {
     const job = jobs[openJob];
     setOpenJob('');
@@ -898,7 +904,8 @@ export default function App() {
     library: t.navLibrary,
     ports: t.navPorts,
     updates: t.navUpdates,
-    sync: t.navSync,
+    sync: 'PC',
+    ps5: 'PS5',
     requests: L('Solicitudes', 'Requests'),
     settings: t.navSettings,
     emulators: L('Emuladores', 'Emulators'),
@@ -912,7 +919,8 @@ export default function App() {
     library: <Library size={18} />,
     ports: <Compass size={18} />,
     updates: <Download size={18} />,
-    sync: <ArrowLeftRight size={18} />,
+    sync: <Monitor size={18} />,
+    ps5: <Gamepad2 size={18} />,
     requests: <MessageSquare size={18} />,
     settings: <Settings size={18} />,
   };
@@ -1479,6 +1487,8 @@ export default function App() {
             onEcosystemChange={setEcosystem}
             showToast={showToast}
           />
+        ) : tab === 'ps5' ? (
+          <Ps5Section jobs={jobs} onJob={(job) => setJobs((prev) => ({ ...prev, [job.repository.toLowerCase()]: job }))} onSeen={seeJob} onResult={(result) => { if (result.message) showToast(result.message); }} />
         ) : tab === 'requests' ? (
           <RequestsSection key={requestStart.key} overview={requests} reload={loadRequests} library={state.library} start={requestStart.game} startView={requestStart.view} crash={requestStart.crash} notify={showToast} />
         ) : tab === 'tools' ? (

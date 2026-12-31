@@ -71,6 +71,7 @@ class Receiver:
         self.jobs = []
         self.desktop_search = ''
         self.results = []
+        self.game_files = {}
         self.pair_until = 0
         self.token = secrets.token_hex(6)
         self.last = time.monotonic()
@@ -180,7 +181,7 @@ class Receiver:
         return {'catalog':[{'id':entry.id,'name':entry.name[:160],'platform':entry.platform[:60],
                             'kind':entry.kind[:30],'favorite':entry.id in favorites}
                            for entry in entries[offset:offset+60]],'total':len(entries),'jobs':tasks,
-                'libraryTotal':len(library),'consoles':consoles,'workspace':True,'gameTransfer':True,'mirrorSync':True,'search':self.desktop_search,
+                'libraryTotal':len(library),'consoles':consoles,'workspace':True,'gameTransfer':True,'mirrorSync':True,'gameFiles':True,'search':self.desktop_search,
                 'activeGames':deck_game_sync.active(self.store),'saveRequests':deck_game_sync.collect(self.store),
                 'received':self.received_folders(),'folders':sorted(shared),'folderPaths':shared,'folderLabels':labels,
                 'storage':eco['storage'],'ecosystem':eco}
@@ -188,6 +189,11 @@ class Receiver:
     def workspace(self, data):
         from . import deck_workspace
         return deck_workspace.command(self.store,data,self.game_action)
+
+    def shared_games(self):
+        from . import game_files
+        self.game_files = {**game_files.scan(self.store), **game_files.scan_bios(self.store), **game_files.scan_switch(self.store)}
+        return game_files.catalogue(self.game_files)
 
     def received_folders(self):
         from .received_folders import list_received
@@ -354,6 +360,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         receiver.socket = self.connection
         entry = None
+        sending = False
         try:
             if self.headers.get('Transfer-Encoding'):
                 raise ValueError('La solicitud de transferencia no es válida.')
@@ -388,6 +395,24 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<len(metadata)<=8192:raise ValueError('La ficha del juego no es válida.')
                 manifest=json.loads(base64.b64decode(metadata+'='*(-len(metadata)%4),altchars=b'-_',validate=True))
                 result,entry=receive_game(receiver.store,manifest,int(self.headers.get('Content-Length','0')),self.rfile)
+            elif receiver.persistent and method=='POST' and self.path=='/v1/game-files':
+                result=receiver.shared_games()
+            elif receiver.persistent and method=='POST' and self.path=='/v1/game-file':
+                from . import game_files
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=4096:
+                    raise ValueError('La solicitud de transferencia no es válida.')
+                data=json.loads(self.rfile.read(length))
+                path,offset,length=game_files.part(receiver.game_files,data if isinstance(data,dict) else {})
+                self.send_response(200)
+                self.send_header('Content-Type','application/octet-stream')
+                self.send_header('Content-Length',str(length))
+                self.send_header('Connection','close')
+                self.end_headers()
+                self.close_connection=True
+                sending=True
+                game_files.copy(path,offset,length,self.wfile)
+                return
             elif self.path == '/v1/hello' and method == 'POST':
                 result = {'schema': 1}
             elif self.path == '/v1/begin' and method == 'POST':
@@ -408,6 +433,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ConnectionError, TimeoutError):
             return
         except (OSError, ValueError) as error:
+            if sending:
+                return  # the PC sees a short reply; an error message would end up inside the game
             value = str(error) if isinstance(error, ValueError) else 'No se pudo guardar la transferencia.'
             self.reply(400, {'error':value})
         finally:

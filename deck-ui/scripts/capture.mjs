@@ -1,6 +1,6 @@
 // README screenshots from two `tools/preview_ui.py` servers: `node scripts/capture.mjs es=PORT:TOKEN en=PORT:TOKEN`
 import { chromium } from '@playwright/test'
-const SECTIONS = { home: 0, library: 1, ports: 2, updates: 3, sync: 4, requests: 5, settings: 6 }
+const SECTIONS = { home: 0, library: 1, ports: 2, updates: 3, sync: 4, requests: 6, settings: 7 }
 const browser = await chromium.launch()
 await Promise.all(process.argv.slice(2).map(async (arg) => {
   const [lang, port, token] = arg.split(/[=:]/)
@@ -19,6 +19,27 @@ await Promise.all(process.argv.slice(2).map(async (arg) => {
   }
   await page.locator('.advanced-grid').getByRole('button').last().click()
   await shot('tools')
+  // The sample PS5 of `preview_ui.py --ps5`.
+  await nav.nth(5).click()
+  const tab = (index) => page.locator('.ps5-page > .segment-group button').nth(index)
+  const run = async (name) => { await page.getByRole('button', { name }).last().click() }
+  await run(/^(Buscar|Search|Find)$/)
+  await page.locator('.tool-checks').waitFor({ timeout: 60000 })
+  await page.locator('.tool-checks input').nth(0).check()
+  await page.locator('.tool-checks input').nth(1).check()
+  await page.waitForTimeout(5000)
+  await shot('ps5-games')
+  await tab(2).click()
+  await run(/^(Ver qué hay para instalar|See what can be installed)$/)
+  await page.locator('.tool-pills').waitFor({ timeout: 60000 })
+  await page.locator('.tool-pills button').nth(2).click()
+  await page.waitForTimeout(6000)
+  await shot('ps5-install')
+  await tab(3).click()
+  await run(/^(Buscar actualizaciones|Check for updates)$/)
+  await page.getByText(/^(Al día|Up to date)$/).first().waitFor({ timeout: 90000 })
+  await page.waitForTimeout(4000)
+  await shot('ps5-updates')
   await nav.nth(0).click()
   await page.getByRole('button', { name: /^(Ver detalles|Details)$/ }).first().click()
   await shot('game')
