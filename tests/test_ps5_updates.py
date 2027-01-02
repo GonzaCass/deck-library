@@ -170,6 +170,34 @@ class Ps5UpdatesTests(unittest.TestCase):
         self.assertEqual(self.app_files(), before)
         self.assertEqual(self.leftovers(), [])
 
+    def test_what_is_already_the_same_does_not_travel(self):
+        base, new = HOME + 'PPSA90001/', '/data/deckstop/nuevo/PPSA90001/'
+        many = {f'data/{i}.bin': bytes([i]) * 50 for i in range(40)}
+        self.console.files.update({base + name: data for name, data in many.items()})
+        self.zip = package({**many, 'data/a.bin': b'a2', 'data/7.bin': b'otro', 'config.ini': b'de fabrica', 'data/b.bin': b'b'})
+        before, app = self.app_files(), self.check()[1]
+        self.console.commands.clear()
+        said = []
+        ps5_updates.update_app(self.console.target, app, self.work, said.append)
+        sent = sorted(line.removeprefix('STOR ' + new) for line in self.console.commands if line.startswith('STOR ' + new))
+        self.assertEqual(sent, ['data/7.bin', 'data/a.bin', 'data/b.bin', 'deckstop-install.json', 'eboot.bin'])
+        self.assertEqual({text.split(' ')[0] for text in said}, {'Descargando', 'Comparando', 'Copiando', 'Aplicando'})
+        now = self.app_files()
+        self.assertEqual([now[base + name] for name in ('data/7.bin', 'data/8.bin', 'config.ini')], [b'otro', many['data/8.bin'], b'mio'])
+        ps5_updates.restore(self.console.target, '', app)
+        self.assertEqual((self.app_files(), self.leftovers()), (before, []))
+
+    def test_a_console_with_few_connections_is_updated_too(self):
+        app, connections = self.check()[1], []
+
+        def refuse(line):
+            if line.startswith('USER'):
+                connections.append(line)
+                return '421 no más' if len(connections) in (2, 3) else None
+        self.console.refuse = refuse
+        self.update(app)
+        self.assertEqual((self.app_files()[HOME + 'PPSA90001/eboot.bin'], self.leftovers()), (b'nuevo', []))
+
     def test_a_cut_swap_leaves_the_app_as_it_was(self):
         before = self.app_files()
         _, app, _ = self.check()
@@ -226,7 +254,7 @@ class Ps5UpdatesTests(unittest.TestCase):
         cancel = threading.Event()
 
         def progress(text):
-            if text.startswith('Verificando'):
+            if text.startswith('Copiando'):
                 cancel.set()
         with self.assertRaises(ports.Cancelled):
             ps5_updates.update_app(self.console.target, app, self.work, progress, cancel)

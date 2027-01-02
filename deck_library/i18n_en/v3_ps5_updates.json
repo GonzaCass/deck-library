@@ -17,6 +17,8 @@
  "El paquete tiene rutas inseguras o repetidas.": "The package has unsafe or repeated paths.",
  "El contenido del paquete es demasiado grande.": "The contents of the package are too large.",
  "Ya no está la versión anterior.": "The previous version is no longer there.",
+ "Comparando {}: {} %": "Comparing {}: {} %",
+ "La versión instalada cambió mientras se copiaba. Probar otra vez.": "The installed version changed during the copy. Try again.",
  "Aplicando la actualización de {}": "Applying the update of {}",
  "Aplicando la actualización de ": "Applying the update of ",
  "El archivo publicado no trae una suma para comprobarlo.": "The published file has no checksum to verify it.",

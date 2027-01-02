@@ -4,6 +4,7 @@ Every release has its notes on [GitHub](https://github.com/GonzaCass/deck-librar
 
 | Version | Date | Title |
 | --- | --- | --- |
+| [2.7.1](https://github.com/GonzaCass/deck-library/releases/tag/v2.7.1) | 2027-01-02 | Faster updates of PS5 homebrew: only the files that changed are sent |
 | [2.7.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.7.0) | 2026-12-31 | Read what changed with the controller, also for PS5 homebrew, and find updates for more PS5 apps |
 | [2.6.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.6.0) | 2026-12-31 | Send games, BIOS files, Switch keys and firmware from the Deck to a PS5 on the same network, install or update its homebrew, and keep copies of its saves for each user |
 | [2.5.0](https://github.com/GonzaCass/deck-library/releases/tag/v2.5.0) | 2026-12-31 | A simpler game page: play first, and everything else in six sections |

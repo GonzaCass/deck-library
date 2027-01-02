@@ -1,4 +1,4 @@
-# Screenshots — 2.7.0
+# Screenshots — 2.7.1
 
 Captured at 1280×800 with a temporary library of fictional games, original vector
 covers and sample update data. **Get ports** shows the public catalog and its covers.

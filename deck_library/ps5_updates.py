@@ -1,7 +1,8 @@
 """New versions of the homebrew apps and payloads (.elf) a PS5 already has.
 
-A package is downloaded from the project that publishes it, checked, copied to a separate folder of the console and read back.
-Only then are files swapped, by renaming, and the replaced ones are kept to go back. Saved games, settings and files the
+A package is downloaded from the project that publishes it and checked. Creating a file is slow on the console (about 20 ms
+each) and reading one is not, so an update first finds out which files are already the same and copies only the others, to a
+separate folder, where they are read back. Only then are files swapped, by renaming, and the replaced ones are kept to go back. Saved games, settings and files the
 package does not have are left alone. The folders and the note about each version are the same ones Deckstop uses.
 """
 import ftplib
@@ -11,6 +12,7 @@ import io
 import json
 import re
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import zipfile
@@ -30,6 +32,7 @@ STORE = '/data/recompstore'
 MANAGER = '/data/pldmgr/payloads'  # Payload Manager: repo/<id>@<source>/ and local/<name>/, each with its meta.json
 FOLDER = re.compile(r'[A-Z]{4}\d{5}(?:[-_. ][\w.() -]{0,60}[\w)])?')
 REPO = re.compile(r'[\w.-]+/[\w.-]+')
+READERS, WRITERS, CREATE = 6, 3, 1024 ** 2  # CREATE: what making a file costs, in bytes sent
 MAX_FILES, MAX_TOTAL, MAX_ELF = 50000, 120 * 1024 ** 3, 256 * 1024 ** 2
 APP_PROJECTS = {'PPSA92000': 'elripalda/RecompStore'}  # apps that do not say where they come from
 ELF_PROJECTS = {'recompstore-installer.elf': ('elripalda/RecompStore', 'RecompStore-Installer.elf')}
@@ -392,15 +395,71 @@ def _exists(console, folder):
     return any(entry.name == folder.rpartition('/')[2] and entry.folder for entry in console.list(_parent(folder)))
 
 
-def _remove_tree(console, folder):
+class Crew:
+    """The same connection and a few more beside it, all open before any file moves. A console that takes fewer gets fewer."""
+
+    def __init__(self, target, console, count):
+        self.consoles, self.stopped = [console], threading.Event()
+        while len(self.consoles) < count:
+            try:
+                self.consoles.append(Console(target, 60))
+            except ValueError:
+                break
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        for console in self.consoles[1:]:
+            console.ftp.close()
+
+    def check(self):
+        if self.stopped.is_set():
+            raise InterruptedError
+
+    def share(self, items, work, count=READERS):
+        """Hand out `items` among the connections. The first failure stops them all, and is the one raised."""
+        queue, lock, problems = iter(list(items)), threading.Lock(), []
+
+        def run(console):
+            while not self.stopped.is_set():
+                with lock:
+                    item = next(queue, None)
+                if item is None:
+                    return
+                try:
+                    work(console, item)
+                except BaseException as error:
+                    with lock:
+                        problems.append(error)
+                    self.stopped.set()
+        consoles = self.consoles[:count]
+        with ThreadPoolExecutor(len(consoles)) as pool:
+            list(pool.map(run, consoles))
+        if problems:
+            raise problems[0]
+
+
+def _remove_tree(console, folder, crew=None):
     if not _exists(console, folder):
         return
-    for entry in console.list(folder):
-        if entry.folder:
-            _remove_tree(console, f'{folder}/{entry.name}')
-        else:
-            console.remove(f'{folder}/{entry.name}')
-    console.remove_folder(folder)
+    files, folders = [], []
+
+    def visit(where):
+        folders.append(where)
+        for entry in console.list(where):
+            if entry.folder:
+                visit(f'{where}/{entry.name}')
+            else:
+                files.append(where + '/' + entry.name)
+    visit(folder)
+    if crew:
+        crew.share(files, lambda client, name: client.remove(name))
+    else:
+        for name in files:
+            console.remove(name)
+    for empty in reversed(folders):
+        console.remove_folder(empty)
 
 
 def _undo(console, base, old):
@@ -458,10 +517,10 @@ def _reason(error):
     return str(error) if isinstance(error, ValueError) else 'Se cortó la conexión con la PS5.'
 
 
-def _keep(console, old, previous, added):
+def _keep(console, old, previous, added, crew=None):
     """The change is done: keep the replaced files, and do not report a failure if tidying up fails."""
     try:
-        _remove_tree(console, previous)
+        _remove_tree(console, previous, crew)
         if _exists(console, old):
             _write(console, f'{old}/{CHANGES}', json.dumps({'added': added}).encode())
             Folders(console).make(_parent(previous))
@@ -471,7 +530,6 @@ def _keep(console, old, previous, added):
 
 
 def _write(console, path, data):
-
     console.write(path, io.BytesIO(data), lambda _size: None)
 
 
@@ -537,21 +595,39 @@ def contents(archive, app):
     return {name[len(root):]: entry for name, entry in entries.items() if name.startswith(root) and name[len(root):] != RECORD}, clean(param.get('contentVersion'), 60)
 
 
+def _intact(console, path, entry, moved):
+    """Whether the console has exactly this file of the package."""
+    crc, size = 0, 0
+
+    def receive(block):
+        nonlocal crc, size
+        crc, size = zlib.crc32(block, crc), size + len(block)
+        moved(len(block))
+    console.each(path, receive)
+    return size == entry.file_size and crc == entry.CRC
+
+
 def install(target, app, archive, version, progress=lambda text: None, cancel=None, new=False):
     """Replace the program files of an installed app with the ones of a checked .zip, or add it as a new one."""
     base, staged, old, previous = (f'{folder}/{app.id}' for folder in (HOMEBREW, WORK + '/nuevo', WORK + '/cambio', WORK + '/anterior'))
     started = False
     with zipfile.ZipFile(archive) as package:
         files, content = contents(package, app)
-        total, done = 2 * sum(entry.file_size for entry in files.values()) or 1, 0
-
-        def moved(size, verb):
-            nonlocal done
-            ports.check_cancel(cancel)
-            done += size
-            progress(f'{verb} {app.name}: {done * 100 // total} %')
         try:
-            with Console(target, 60) as console:
+            with Console(target, 60) as console, Crew(target, console, READERS) as crew:
+                lock = threading.Lock()
+
+                def counter(total, tell):
+                    done = 0
+
+                    def moved(size):
+                        nonlocal done
+                        ports.check_cancel(cancel)
+                        crew.check()
+                        with lock:
+                            done += size
+                            progress(tell(min(done * 100 // (total or 1), 100)))
+                    return moved
                 _closed(console, app)
                 if _exists(console, old):
                     _undo(console, base, old)
@@ -559,40 +635,51 @@ def install(target, app, archive, version, progress=lambda text: None, cancel=No
                     raise ValueError('Ya hay un homebrew con ese identificador en la PS5. Buscar otra vez.')
                 if not new and not _exists(console, base):
                     raise ValueError('Esa aplicación ya no está en la PS5. Buscar otra vez.')
+                started, folders, same = True, Folders(console), set()
+                _remove_tree(console, staged, crew)
+                there = {} if new else {name[1:]: size for name, size in _tree(console, base)}
+                alike = [name for name, entry in files.items() if there.get(name) == entry.file_size and not belongs_to_person(name)]
+                compared = counter(sum(files[name].file_size + 1 for name in alike), lambda share: f'Comparando {app.name}: {share} %')
+
+                def compare_file(client, name):
+                    if _intact(client, f'{base}/{name}', files[name], compared):
+                        same.add(name)
+                    compared(1)
+                crew.share(alike, compare_file)
+                sending = [name for name in files if name not in same and not (name in there and belongs_to_person(name))]
+                size = sum(files[name].file_size for name in sending)
                 free = console.free()
-                if free is not None and free < total // 2:
+                if free is not None and free < size:
                     raise ValueError('No hay espacio suficiente en la PS5.')
-                started, folders = True, Folders(console)
-                _remove_tree(console, staged)
                 folders.make(staged)
-                for name, entry in files.items():
+                for name in sending:
                     if _parent(name):
                         folders.make(f'{staged}/{_parent(name)}')
-                    with package.open(entry) as source:  # reading it whole checks its CRC
-                        console.write(f'{staged}/{name}', source, lambda size: moved(size, 'Copiando'))
-                for name, entry in files.items():
-                    crc, size = 0, 0
+                moved = counter(2 * size + CREATE * len(sending), lambda share: f'Copiando {app.name}: {share} %')
 
-                    def receive(block):
-                        nonlocal crc, size
-                        crc, size = zlib.crc32(block, crc), size + len(block)
-                        moved(len(block), 'Verificando')
-                    console.ftp.retrbinary(f'RETR {staged}/{name}', receive, BLOCK)
-                    if size != entry.file_size or crc != entry.CRC:
+                def copy(client, name):
+                    with package.open(files[name]) as source:  # reading it whole checks its CRC
+                        client.write(f'{staged}/{name}', source, moved)
+                    if not _intact(client, f'{staged}/{name}', files[name], moved):
                         raise ValueError('Un archivo llegó dañado a la PS5. No se cambió nada: probar otra vez.')
+                    moved(CREATE)
+                crew.share(sending, copy, WRITERS)
                 _write(console, f'{staged}/{RECORD}', json.dumps({'format': 1, 'version': version, 'exact': True, 'content': content, 'replaces': app.recorded, 'repo': app.repo}).encode())
                 if new:
                     ports.check_cancel(cancel)
                     console.rename(staged, base)
                     app.version, app.exact, app.state = version, True, 'current'
                     return
+                # Copying can take a while: decide with what the console has now.
                 there = {name[1:] for name, _size in _tree(console, base)}
-                incoming = [name for name in files if not (name in there and belongs_to_person(name))]
+                if not same <= there:
+                    raise ValueError('La versión instalada cambió mientras se copiaba. Probar otra vez.')
+                incoming = [name for name in sending if not (name in there and belongs_to_person(name))]
                 _closed(console, app)
                 ports.check_cancel(cancel)
                 progress(f'Aplicando la actualización de {app.name}')
                 added = _swap(target, console, base, staged, old, [*incoming, RECORD])
-                _keep(console, old, previous, added)
+                _keep(console, old, previous, added, crew)
         finally:
             if started:
                 _tidy(target, staged)
@@ -601,8 +688,8 @@ def install(target, app, archive, version, progress=lambda text: None, cancel=No
 
 def _tidy(target, folder):
     try:
-        with Console(target, 60) as console:
-            _remove_tree(console, folder)
+        with Console(target, 60) as console, Crew(target, console, WRITERS) as crew:
+            _remove_tree(console, folder, crew)
     except (OSError, EOFError, ValueError, ftplib.Error):
         pass
 

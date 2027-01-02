@@ -71,6 +71,7 @@ Ports that need one game are listed too, with the edition each one asks for. The
 **Updates** compares the installed apps and `.elf` files with the versions their projects publish. For an app that is in the ProsperoStore catalogue, the version reviewed there is used, even when the app does not say which project it comes from. Apps that are not there and do not say it are listed without a version to install. **See changes** shows the notes of each version.
 
 - Saves and settings are kept. The replaced version stays on the PS5, to go back to it from the same page.
+- Before updating a homebrew app, its files are compared with the new version and only the ones that changed are sent. Each one is checked on the PS5 before it is used.
 - Close the app on the PS5 before updating it. An updated `.elf` is used the next time it is loaded.
 - Files that patch the system or load others, such as kstuff, etaHEN, ShadowMountPlus or an ELF loader, are never installed or updated from here. The right build depends on the firmware.
 
@@ -131,6 +132,7 @@ La tabla de arriba indica qué emulador usa cada consola. También aparecen los 
 **Actualizaciones** compara las aplicaciones y los archivos `.elf` instalados con las versiones que publican sus proyectos. Si una aplicación está en el catálogo de ProsperoStore, se usa la versión revisada de ahí, aunque la aplicación no diga de qué proyecto viene. Las que no están en el catálogo ni lo dicen aparecen sin una versión para instalar. **Ver cambios** muestra las notas de cada versión.
 
 - Las partidas y los ajustes se conservan. La versión reemplazada queda en la PS5, para volver a ella desde la misma página.
+- Antes de actualizar un homebrew, se comparan sus archivos con la versión nueva y se envían solo los que cambiaron. Cada uno se comprueba en la PS5 antes de usarlo.
 - Cerrar la aplicación en la PS5 antes de actualizarla. Un `.elf` actualizado se usa la próxima vez que se carga.
 - Los archivos que modifican el sistema o cargan otros, como kstuff, etaHEN, ShadowMountPlus o un cargador de ELF, nunca se instalan ni se actualizan desde acá. La versión correcta depende del firmware.
 
